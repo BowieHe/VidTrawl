@@ -159,10 +159,14 @@ func repairVideo(ffmpeg, path string, info mediaInfo, onStart func(*exec.Cmd), o
 	cmd.Stdout = progress
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		_ = os.Remove(out)
+		return "", fmt.Errorf("%s", err)
+	}
 	if onStart != nil {
 		onStart(cmd)
 	}
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Wait(); err != nil {
 		_ = os.Remove(out)
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > 400 {
@@ -229,7 +233,7 @@ func (a *app) updateRepair(id string, frac float64, speed string) {
 	a.mu.Lock()
 	for i := range a.list {
 		if a.list[i].ID == id {
-			if a.stopped[id] != "" {
+			if a.stopped[id] != "" || terminalStatus(a.list[i].Status) {
 				break
 			}
 			a.list[i].Status = "修复中…"
@@ -248,6 +252,9 @@ func (a *app) markRepaired(id string) {
 	a.mu.Lock()
 	for i := range a.list {
 		if a.list[i].ID == id {
+			if a.stopped[id] != "" {
+				break
+			}
 			a.list[i].Repaired = true
 			a.list[i].Progress = 1
 			break
@@ -285,7 +292,7 @@ func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Con
 	if len(gaps) == 0 {
 		return notes
 	}
-	if !a.currentRun(t.ID, gen) {
+	if !a.currentRun(t.ID, gen) || a.stopReason(t.ID) != "" {
 		return notes
 	}
 	a.setGaps(t.ID, gaps)
@@ -303,13 +310,20 @@ func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Con
 		notes = append(notes, "未找到 ffmpeg，无法补帧")
 		return notes
 	}
+	if !a.currentRun(t.ID, gen) || a.stopReason(t.ID) != "" {
+		return notes
+	}
 	a.updateTask(t.ID, "修复中…", fmt.Sprintf("检测到 %d 处缺失（%s），正在补帧…", len(gaps), formatGapSummary(gaps)))
 	var repairCmd *exec.Cmd
 	onStart := func(c *exec.Cmd) {
 		repairCmd = c
 		a.mu.Lock()
 		a.cmds[t.ID] = c
+		stopped := a.stopped[t.ID] != ""
 		a.mu.Unlock()
+		if stopped {
+			_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+		}
 	}
 	out, err := repairVideo(ffmpeg, final, info, onStart, func(frac float64, speed string) {
 		if a.currentRun(t.ID, gen) {
@@ -321,7 +335,7 @@ func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Con
 		delete(a.cmds, t.ID)
 	}
 	a.mu.Unlock()
-	if !a.currentRun(t.ID, gen) {
+	if !a.currentRun(t.ID, gen) || a.stopReason(t.ID) != "" {
 		if out != "" {
 			_ = os.Remove(out)
 		}
@@ -330,6 +344,10 @@ func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Con
 	if err != nil {
 		a.updateRepair(t.ID, 1, "")
 		notes = append(notes, "补帧失败："+err.Error()+"（保留原文件）")
+		return notes
+	}
+	if !a.currentRun(t.ID, gen) || a.stopReason(t.ID) != "" {
+		_ = os.Remove(out)
 		return notes
 	}
 	if err := os.Rename(out, final); err != nil {

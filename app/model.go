@@ -188,6 +188,9 @@ func (a *app) updateTask(id, status, detail string) {
 	a.mu.Lock()
 	for i := range a.list {
 		if a.list[i].ID == id {
+			if a.stopped[id] != "" {
+				break
+			}
 			a.list[i].Status = status
 			a.list[i].Detail = detail
 			break
@@ -204,6 +207,9 @@ func (a *app) updateProgress(id string, p progressUpdate) {
 		if a.list[i].ID != id {
 			continue
 		}
+		if a.stopped[id] != "" || terminalStatus(a.list[i].Status) {
+			break
+		}
 		a.list[i].Progress = p.Progress
 		a.list[i].SegDone = p.SegDone
 		a.list[i].SegTotal = p.SegTotal
@@ -214,12 +220,8 @@ func (a *app) updateProgress(id string, p progressUpdate) {
 		a.list[i].FailedSegments = p.FailedSegments
 		a.list[i].FailedTotal = p.FailedTotal
 		a.list[i].CorruptPackets = p.CorruptPackets
-		switch a.list[i].Status {
-		case "完成", "失败", "已取消", "已暂停":
-		default:
-			if p.Phase != "" {
-				a.list[i].Status = p.Phase
-			}
+		if p.Phase != "" {
+			a.list[i].Status = p.Phase
 		}
 		break
 	}

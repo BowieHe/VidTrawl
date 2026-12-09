@@ -327,9 +327,6 @@ func (a *app) runTask(t Task, cfg Config) {
 		cmd.Stderr = &stderr
 	}
 
-	a.mu.Lock()
-	a.cmds[t.ID] = cmd
-	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
 		if a.cmds[t.ID] == cmd {
@@ -340,7 +337,25 @@ func (a *app) runTask(t Task, cfg Config) {
 
 	started := time.Now()
 	a.updateTask(t.ID, "下载中…", "")
-	err := cmd.Run()
+	if err := cmd.Start(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		if logPath != "" {
+			msg += "（日志：" + logPath + "）"
+		}
+		a.updateTask(t.ID, "失败", msg)
+		return
+	}
+	a.mu.Lock()
+	a.cmds[t.ID] = cmd
+	stopped := a.stopped[t.ID] != ""
+	a.mu.Unlock()
+	if stopped {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	err := cmd.Wait()
 	if !a.currentRun(t.ID, gen) {
 		return
 	}
@@ -362,6 +377,9 @@ func (a *app) runTask(t Task, cfg Config) {
 		converted, didWork, note = a.finalize(t, saveName, ffmpeg, leftovers)
 	}
 	failed, failedTotal, corrupt := a.taskCounts(t.ID)
+	if !a.currentRun(t.ID, gen) || a.stopReason(t.ID) != "" {
+		return
+	}
 
 	fallback := err != nil && converted && didWork
 	success := err == nil || fallback

@@ -10,6 +10,14 @@ func runningStatus(status string) bool {
 	return false
 }
 
+func terminalStatus(status string) bool {
+	switch status {
+	case "完成", "失败", "已取消", "已暂停":
+		return true
+	}
+	return false
+}
+
 func (a *app) stopReason(id string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
