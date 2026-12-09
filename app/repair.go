@@ -304,6 +304,7 @@ func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Con
 		a.updateRepair(t.ID, frac, speed)
 	})
 	if err != nil {
+		a.updateRepair(t.ID, 1, "")
 		notes = append(notes, "补帧失败："+err.Error()+"（保留原文件）")
 		return notes
 	}

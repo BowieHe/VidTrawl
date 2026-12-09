@@ -3,13 +3,16 @@ package main
 import (
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
-func TestRepairVideoFillsGaps(t *testing.T) {
-	ffmpeg, ffprobe := findFFmpeg(), findFFprobe()
-	if ffmpeg == "" || ffprobe == "" {
-		t.Skip("ffmpeg or ffprobe not installed")
+// makeGapFixture writes a 5.5s clip with a 1.5s video gap at 2s.
+func makeGapFixture(t *testing.T, dir, name string) string {
+	t.Helper()
+	if dir == "" {
+		dir = t.TempDir()
 	}
 	// findFFmpeg may prefer an older static build that normalizes a
 	// synthetic gap; use a current ffmpeg to write the fixture.
@@ -20,8 +23,7 @@ func TestRepairVideoFillsGaps(t *testing.T) {
 	if creator == "" {
 		t.Skip("no ffmpeg to create a fixture")
 	}
-	dir := t.TempDir()
-	in := filepath.Join(dir, "gap.mp4")
+	in := filepath.Join(dir, name)
 	cmd := exec.Command(creator, "-hide_banner", "-loglevel", "error", "-y",
 		"-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=4",
 		"-f", "lavfi", "-i", "sine=frequency=440:duration=5.5",
@@ -30,6 +32,10 @@ func TestRepairVideoFillsGaps(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Skipf("cannot make a gap clip: %v: %s", err, out)
 	}
+	ffprobe := findFFprobe()
+	if ffprobe == "" {
+		t.Skip("ffprobe not installed")
+	}
 	gaps, err := probeGaps(ffprobe, in)
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +43,15 @@ func TestRepairVideoFillsGaps(t *testing.T) {
 	if len(gaps) == 0 {
 		t.Skip("this ffmpeg normalized the synthetic gap")
 	}
+	return in
+}
+
+func TestRepairVideoFillsGaps(t *testing.T) {
+	ffmpeg, ffprobe := findFFmpeg(), findFFprobe()
+	if ffmpeg == "" || ffprobe == "" {
+		t.Skip("ffmpeg or ffprobe not installed")
+	}
+	in := makeGapFixture(t, "", "gap.mp4")
 	info, err := probeMedia(ffprobe, in)
 	if err != nil {
 		t.Fatal(err)
@@ -58,5 +73,38 @@ func TestRepairVideoFillsGaps(t *testing.T) {
 	}
 	if repaired.TotalSeconds < info.TotalSeconds-0.2 || repaired.TotalSeconds > info.TotalSeconds+0.2 {
 		t.Fatalf("duration changed: before %v after %v", info.TotalSeconds, repaired.TotalSeconds)
+	}
+}
+
+func TestRepairIfNeededSwitch(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", dir)
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
+	in := makeGapFixture(t, dir, "Local_t1.mp4")
+	ffprobe := findFFprobe()
+	if ffprobe == "" {
+		t.Skip("ffprobe not installed")
+	}
+
+	a := newApp()
+	since := time.Now().Add(-time.Minute)
+	notes := a.repairIfNeeded(Task{ID: "t1"}, "Local_t1", since, Config{
+		MergeToMP4: true, RepairAVSync: false,
+	}, nil)
+	if len(notes) == 0 || !strings.Contains(notes[0], "检测到 1 处缺失") {
+		t.Fatalf("repair-off notes = %v", notes)
+	}
+	if gaps, _ := probeGaps(ffprobe, in); len(gaps) == 0 {
+		t.Fatal("repair off should keep the gap")
+	}
+
+	notes = a.repairIfNeeded(Task{ID: "t1"}, "Local_t1", since, Config{
+		MergeToMP4: true, RepairAVSync: true,
+	}, nil)
+	if len(notes) == 0 || !strings.Contains(notes[len(notes)-1], "已修复 1 处缺失") {
+		t.Fatalf("repair-on notes = %v", notes)
+	}
+	if gaps, _ := probeGaps(ffprobe, in); len(gaps) != 0 {
+		t.Fatalf("gaps remain after repairIfNeeded: %+v", gaps)
 	}
 }
