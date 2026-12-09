@@ -31,7 +31,8 @@ readable and concurrent downloads never collide.
 
 ## Window and controls
 
-- A compact 400px window: paste a link, press 下载, and the download stacks below.
+- A compact 400px window with a hidden title bar: only the traffic lights remain.
+  Paste a link, press the blue download icon, and the download stacks below.
 - Up to five rows are visible; more rows scroll inside the same window.
 - Two downloads run at once by default; the rest wait in the list. This avoids
   CDN rate limits (429) and range errors (416).
@@ -40,15 +41,24 @@ readable and concurrent downloads never collide.
   - 取消 stops the engine.
   - 重试 reuses the same save name, so downloaded segments are skipped.
   - 复制链接 appears on failed/canceled rows.
+  - Transient failures auto-retry twice (15s, then 30s).
 - Failed rows show a short reason (CDN limit, 416, first-segment failure, slow
   speed, engine exit, missing video) instead of the raw engine log.
 - After a merge the app checks the output with ffprobe. An audio-only MP4 is
   marked 失败（视频轨缺失）, not 完成.
-- All switches live in the separate 设置 window, together with the download
-  directory and the concurrent-download limit.
+- Settings open from the macOS application menu: **VidTrawl > 设置… (⌘,)**.
+  They contain the switches, download directory, concurrent limit and ffmpeg status.
 
 If the target `<title>_t<id>.mp4` already exists, the app shows its size and asks
 whether to overwrite it, save under a new name, or cancel.
+
+## Persistence
+
+`~/Library/Application Support/VidTrawl/tasks.json` (0600, atomic) keeps failed
+and unfinished tasks across restarts; a task that was downloading shows
+`已中断` and can resume. Failed tasks keep Referer/Origin/UA/Cookie for retry;
+completed/canceled records drop those headers. The list restores only failed
+and unfinished tasks; completed records remain for a future download-history view.
 
 ## Merge to MP4
 
@@ -107,6 +117,9 @@ vidtrawl/
 - [x] Audio-only output validation; successful tasks show 100%
 - [x] Download-directory setting and two-download queue
 - [x] Existing-file overwrite/rename/cancel prompt
+- [x] App-menu settings, hidden title bar and download icon
+- [x] Persisted failed/unfinished tasks with resumable retry
+- [x] Auto-retry, approximate size, static ffmpeg download, DASH detection
 - [ ] ffmpeg download when missing
 - [ ] DASH `.mpd` detection (later)
 
@@ -128,7 +141,7 @@ ffmpeg is detected from `VIDTRAWL_FFMPEG`, the existing `m3u8-merge`
 - macOS
 - Go 1.27.3+ (MyGo)
 - [N_m3u8DL-RE](https://github.com/nilaoda/N_m3u8DL-RE) (download engine)
-- ffmpeg and ffprobe (mux, gap detection and repair)
+- ffmpeg and ffprobe (mux, gap detection and repair); the app can download ffmpeg
 
 ## Local API
 
