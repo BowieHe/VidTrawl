@@ -35,8 +35,9 @@ The app is meant to leave one playable file behind, so **下载后合并为 MP4*
 on by default:
 
 - The engine muxes the selected tracks into MP4.
-- If a mux is skipped or fails, the app finds this task's leftover `.ts`
-  tracks and combines them with `ffmpeg -c copy`.
+- If a mux is skipped or fails, the app finds this task's leftover track
+  files (TS, or separate MP4/M4A tracks) and combines them with
+  `ffmpeg -c copy`.
 - Turning the switch off keeps the engine's raw output: separate video and
   audio tracks, or a binary-merged `.ts`. The engine still turns a normal
   single-track HLS into MP4 on its own.

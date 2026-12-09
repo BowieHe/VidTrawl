@@ -198,8 +198,8 @@ func buildArgs(t Task, saveName, ffmpeg string, mergeMP4 bool) []string {
 }
 
 // leftoverMedia lists the files this task left in Downloads: TS tracks, or
-// MP4 tracks when a mux failed. The save name is unique per task, and the
-// modification time keeps older downloads of the same title out.
+// separate MP4/M4A/AAC tracks when a mux failed. The save name is unique per
+// task, and the modification time keeps older downloads of the same title out.
 func leftoverMedia(saveName string, since time.Time) []string {
 	dir := downloadsDir()
 	entries, err := os.ReadDir(dir)
@@ -219,7 +219,7 @@ func leftoverMedia(saveName string, since time.Time) []string {
 			continue
 		}
 		switch strings.ToLower(filepath.Ext(name)) {
-		case ".ts", ".mp4":
+		case ".ts", ".mp4", ".m4a", ".aac":
 		default:
 			continue
 		}
@@ -248,6 +248,7 @@ func muxMedia(ffmpeg string, inputs []string, out string) string {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
+		_ = os.Remove(out)
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > 300 {
 			msg = msg[len(msg)-300:]
@@ -329,6 +330,8 @@ func (a *app) runTask(t Task, mergeMP4 bool) {
 	leftovers := leftoverMedia(saveName, started)
 	if err == nil {
 		renameMuxOutput(saveName)
+	} else {
+		_ = os.Remove(filepath.Join(downloadsDir(), saveName+".MUX.mp4"))
 	}
 
 	note := ""

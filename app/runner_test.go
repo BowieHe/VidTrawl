@@ -69,7 +69,7 @@ func TestLeftoverMedia(t *testing.T) {
 	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", dir)
 	since := time.Now()
 
-	recent := []string{"Demo_t1.ts", "Demo_t1.eng.ts", "Demo_t1.MUX.mp4", "Demo_t1.txt"}
+	recent := []string{"Demo_t1.ts", "Demo_t1.eng.ts", "Demo_t1.eng.m4a", "Demo_t1.MUX.mp4", "Demo_t1.txt"}
 	for _, name := range recent {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
@@ -91,7 +91,7 @@ func TestLeftoverMedia(t *testing.T) {
 	for _, p := range got {
 		names = append(names, filepath.Base(p))
 	}
-	want := []string{"Demo_t1.eng.ts", "Demo_t1.ts"}
+	want := []string{"Demo_t1.eng.m4a", "Demo_t1.eng.ts", "Demo_t1.ts"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("leftovers = %v, want %v", names, want)
 	}
