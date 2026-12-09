@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,6 +36,8 @@ type app struct {
 	cmds          map[string]*exec.Cmd
 	mergeMP4Value bool
 	ctx           *ui.Context
+	win           *mygo.Window
+	winHeight     int
 	seq           int
 	apiOnce       sync.Once
 }
@@ -144,7 +147,8 @@ func (a *app) addFromDraft() {
 	if raw == "" {
 		return
 	}
-	a.addTask(downloadRequest{URL: raw, Title: raw})
+	// A pasted link has no page title; addTask falls back to its host.
+	a.addTask(downloadRequest{URL: raw})
 	a.draft.Set("")
 }
 
