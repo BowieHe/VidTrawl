@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"os/exec"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -10,8 +9,7 @@ import (
 )
 
 var (
-	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12))
-	title = s.Of(s.FontSize(24), s.FontWeight(s.Bold))
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14), s.Gap(10))
 	muted = s.TextColor(s.Palette.TextMuted)
 	row   = s.Of(s.Width(s.Fill), s.Padding(8), s.Gap(10))
 )
@@ -21,41 +19,32 @@ func (a *app) view() {
 	a.apiOnce.Do(a.startAPI)
 
 	ui.Column().Style(page).Children(func() {
-		ui.Text("VidTrawl").Style(title)
-		ui.Text("把 m3u8 链接发给本机，下载与合并交给 VidTrawl。").Style(muted, s.FontSize(12))
-
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			ui.TextInput(a.draft).Placeholder("https://...m3u8").Style(s.Width(s.Fill))
-			ui.PrimaryButton("添加").OnClick(func() { a.addFromDraft() })
-			ui.Button("打开 Downloads").OnClick(func() {
-				_ = exec.Command("open", downloadsDir()).Start()
-			})
+			ui.TextInput(a.draft).
+				Placeholder("粘贴 m3u8 链接").
+				OnSubmit(func() { a.addFromDraft() }).
+				Style(s.Width(s.Fill)).
+				AutoFocus()
+			ui.PrimaryButton("下载").OnClick(func() { a.addFromDraft() })
 		})
 
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			ui.Switch(a.mergeMP4, "下载后合并为 MP4")
-			ui.Text("关闭后保留引擎原始分轨文件").Style(muted, s.FontSize(11))
-		})
-		ui.Effect(func() {
-			v := a.mergeMP4.Get()
-			a.mu.Lock()
-			a.mergeMP4Value = v
-			a.mu.Unlock()
-			_ = saveConfig(Config{MergeToMP4: v})
+		ui.Show(func() bool { return a.notice.Get() != "" }, func() {
+			ui.Text(a.notice).Style(muted, s.FontSize(11))
 		})
 
-		ui.Text(a.notice).Style(muted, s.FontSize(11))
+		ui.Show(func() bool { return len(a.tasks.Get()) == 0 }, func() {
+			ui.Text("粘贴 m3u8 链接，点击下载。").Style(muted, s.FontSize(12))
+		})
 
 		ui.For(a.tasks, func(t Task) string { return t.ID }, func(t Task) {
 			ui.Row().Style(row).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-					ui.Text(t.Title).Style(s.FontWeight(s.Bold))
-					ui.Text(t.URL).Style(muted, s.FontSize(11))
+					ui.Text(t.Title).Style(s.FontWeight(s.Bold), s.FontSize(13))
+					ui.Text(t.Status).Style(muted, s.FontSize(11))
 					ui.Show(t.Detail != "", func() {
 						ui.Text(t.Detail).Style(muted, s.FontSize(11))
 					})
 				})
-				ui.Text(t.Status).Style(muted, s.FontSize(12))
 			})
 		})
 	})
@@ -80,11 +69,11 @@ func main() {
 	mygo.App.WhenReady(func() {
 		win = mygo.NewWindow(mygo.WindowOptions{
 			Title:     "VidTrawl",
-			Width:     680,
-			Height:    540,
-			MinWidth:  520,
-			MinHeight: 380,
-			StateKey:  "main",
+			Width:     520,
+			Height:    360,
+			MinWidth:  420,
+			MinHeight: 240,
+			StateKey:  "main-v2",
 			Content:   ui.View(a.view),
 		})
 
