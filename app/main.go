@@ -51,6 +51,9 @@ func (a *app) view() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 					ui.Text(t.Title).Style(s.FontWeight(s.Bold))
 					ui.Text(t.URL).Style(muted, s.FontSize(11))
+					ui.Show(t.Detail != "", func() {
+						ui.Text(t.Detail).Style(muted, s.FontSize(11))
+					})
 				})
 				ui.Text(t.Status).Style(muted, s.FontSize(12))
 			})

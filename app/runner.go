@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,6 +84,35 @@ func tmpDir() string {
 	dir := filepath.Join(dataDir(), "tmp")
 	_ = os.MkdirAll(dir, 0o755)
 	return dir
+}
+
+func logDir() string {
+	return filepath.Join(dataDir(), "logs")
+}
+
+// openTaskLog records engine output so a failure can be traced after the
+// detail line is trimmed.
+func openTaskLog(id string) (*os.File, string) {
+	if err := os.MkdirAll(logDir(), 0o755); err != nil {
+		return nil, ""
+	}
+	path := filepath.Join(logDir(), id+".log")
+	f, err := os.Create(path)
+	if err != nil {
+		return nil, ""
+	}
+	return f, path
+}
+
+func tailFile(path string, n int) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	if len(b) > n {
+		b = b[len(b)-n:]
+	}
+	return strings.TrimSpace(string(b))
 }
 
 // safeSaveName turns a page title into a file name the engine can use,
@@ -272,7 +302,15 @@ func (a *app) runTask(t Task, mergeMP4 bool) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+":/opt/homebrew/bin:/usr/local/bin")
 	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	logFile, logPath := openTaskLog(t.ID)
+	if logFile != nil {
+		defer logFile.Close()
+		cmd.Stdout = logFile
+		cmd.Stderr = io.MultiWriter(logFile, &stderr)
+	} else {
+		cmd.Stdout = &stderr
+		cmd.Stderr = &stderr
+	}
 
 	a.mu.Lock()
 	a.cmds[t.ID] = cmd
@@ -304,12 +342,18 @@ func (a *app) runTask(t Task, mergeMP4 bool) {
 			a.updateTask(t.ID, "完成", "已合并分轨为 MP4（引擎混流失败后兜底）")
 			return
 		}
-		msg := strings.TrimSpace(stderr.String())
-		if len(msg) > 400 {
-			msg = msg[len(msg)-400:]
+		msg := tailFile(logPath, 400)
+		if msg == "" {
+			msg = strings.TrimSpace(stderr.String())
+			if len(msg) > 400 {
+				msg = msg[len(msg)-400:]
+			}
 		}
 		if msg == "" {
 			msg = err.Error()
+		}
+		if logPath != "" {
+			msg += "（日志：" + logPath + "）"
 		}
 		a.updateTask(t.ID, "失败", msg)
 		return

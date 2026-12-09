@@ -96,6 +96,19 @@ func TestLeftoverMedia(t *testing.T) {
 	}
 }
 
+func TestTailFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.log")
+	if err := os.WriteFile(path, []byte("0123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := tailFile(path, 4); got != "6789" {
+		t.Fatalf("tail = %q", got)
+	}
+	if got := tailFile(filepath.Join(t.TempDir(), "missing"), 4); got != "" {
+		t.Fatalf("missing tail = %q", got)
+	}
+}
+
 func TestFreeOutputPathAvoidsExisting(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", dir)
