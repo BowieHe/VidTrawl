@@ -70,7 +70,6 @@ func (a *app) view() {
 				Style(s.Width(s.Fill), s.Height(26), s.FontSize(12)).
 				AutoFocus()
 			ui.PrimaryButton("下载").Style(s.Height(26), s.FontSize(12)).OnClick(func() { a.addFromDraft() })
-			ui.Button("设置").Style(s.Height(26), s.FontSize(12)).OnClick(func() { a.showSettings() })
 		})
 
 		ui.Show(func() bool { return a.notice.Get() != "" }, func() {
@@ -354,18 +353,31 @@ func main() {
 			a.settingsWin.Hide()
 		})
 
+		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+			{Label: "VidTrawl", Submenu: []*mygo.MenuItem{
+				{Role: mygo.RoleAbout},
+				mygo.Separator(),
+				{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) {
+					a.showSettings()
+				}},
+				mygo.Separator(),
+				{Role: mygo.RoleHide},
+				{Role: mygo.RoleHideOthers},
+				{Role: mygo.RoleUnhide},
+				mygo.Separator(),
+				{Role: mygo.RoleQuit},
+			}},
+			{Role: mygo.RoleEditMenu},
+			{Role: mygo.RoleWindow},
+			{Role: mygo.RoleHelp},
+		}))
+
 		menu := mygo.NewMenu([]*mygo.MenuItem{
 			{
 				Label: "打开 VidTrawl",
 				Click: func(*mygo.MenuItem, *mygo.Window) {
 					win.Show()
 					win.Focus()
-				},
-			},
-			{
-				Label: "设置…",
-				Click: func(*mygo.MenuItem, *mygo.Window) {
-					a.showSettings()
 				},
 			},
 			mygo.Separator(),
