@@ -10,6 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+var downloadIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>`))
+
 var (
 	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.Gap(8))
 	muted = s.TextColor(s.Palette.TextMuted)
@@ -69,7 +71,16 @@ func (a *app) view() {
 				OnSubmit(func() { a.addFromDraft() }).
 				Style(s.Width(s.Fill), s.Height(26), s.FontSize(12)).
 				AutoFocus()
-			ui.PrimaryButton("下载").Style(s.Height(26), s.FontSize(12)).OnClick(func() { a.addFromDraft() })
+			ui.Column().Style(
+				s.Width(28), s.Height(28), s.Radius(14),
+				s.Background(s.Hex("#0a84ff")),
+				s.Align(s.Center), s.Justify(s.Center),
+				s.TextColor(s.Hex("#ffffff")), s.NoShrink(true),
+				s.Hover(s.Background(s.Hex("#0070e0"))),
+				s.Pressed(s.Background(s.Hex("#005bb8"))),
+			).Label("下载").OnClick(func() { a.addFromDraft() }).Children(func() {
+				ui.Icon(downloadIcon).Style(s.Width(15), s.Height(15), s.TextColor(s.Hex("#ffffff")))
+			})
 		})
 
 		ui.Show(func() bool { return a.notice.Get() != "" }, func() {
