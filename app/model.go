@@ -1,0 +1,158 @@
+package main
+
+import (
+	"fmt"
+	"net/url"
+	"os/exec"
+	"strings"
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type Task struct {
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
+
+	Referer string `json:"-"`
+	Origin  string `json:"-"`
+	UA      string `json:"-"`
+	Cookie  string `json:"-"`
+}
+
+type app struct {
+	draft  *ui.Signal[string]
+	tasks  *ui.Signal[[]Task]
+	notice *ui.Signal[string]
+
+	mu      sync.Mutex
+	list    []Task
+	cmds    map[string]*exec.Cmd
+	ctx     *ui.Context
+	seq     int
+	apiOnce sync.Once
+}
+
+func newApp() *app {
+	return &app{
+		draft:  ui.NewSignal(""),
+		tasks:  ui.NewSignalFunc([]Task{}, equalTasks),
+		notice: ui.NewSignal(""),
+		cmds:   map[string]*exec.Cmd{},
+	}
+}
+
+func equalTasks(a, b []Task) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func hostOf(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return raw
+}
+
+func (a *app) postTasks() {
+	a.mu.Lock()
+	cp := append([]Task(nil), a.list...)
+	ctx := a.ctx
+	a.mu.Unlock()
+	if ctx != nil {
+		ctx.Post(func() { a.tasks.Set(cp) })
+	}
+}
+
+func (a *app) setNotice(text string) {
+	a.mu.Lock()
+	ctx := a.ctx
+	a.mu.Unlock()
+	if ctx != nil {
+		ctx.Post(func() { a.notice.Set(text) })
+	}
+}
+
+func (a *app) addTask(req downloadRequest) (Task, bool) {
+	a.mu.Lock()
+	for _, t := range a.list {
+		if t.URL == req.URL && t.Status != "失败" {
+			a.mu.Unlock()
+			return t, false
+		}
+	}
+	a.seq++
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = hostOf(req.URL)
+	}
+	t := Task{
+		ID:      fmt.Sprintf("t%d", a.seq),
+		URL:     req.URL,
+		Title:   title,
+		Status:  "等待中",
+		Referer: req.Referer,
+		Origin:  req.Origin,
+		UA:      req.UA,
+		Cookie:  req.Cookie,
+	}
+	a.list = append(a.list, t)
+	a.mu.Unlock()
+
+	a.postTasks()
+	go a.runTask(t)
+	return t, true
+}
+
+func (a *app) updateTask(id, status, detail string) {
+	a.mu.Lock()
+	for i := range a.list {
+		if a.list[i].ID == id {
+			a.list[i].Status = status
+			a.list[i].Detail = detail
+			break
+		}
+	}
+	a.mu.Unlock()
+	a.postTasks()
+}
+
+func (a *app) addFromDraft() {
+	raw := strings.TrimSpace(a.draft.Get())
+	if raw == "" {
+		return
+	}
+	a.addTask(downloadRequest{URL: raw, Title: raw})
+	a.draft.Set("")
+}
+
+func parseDeepLink(raw string) (downloadRequest, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "vidtrawl" {
+		return downloadRequest{}, false
+	}
+	if u.Host != "download" {
+		return downloadRequest{}, false
+	}
+	q := u.Query()
+	target := strings.TrimSpace(q.Get("url"))
+	if target == "" {
+		return downloadRequest{}, false
+	}
+	return downloadRequest{
+		URL:     target,
+		Title:   q.Get("title"),
+		Referer: q.Get("referer"),
+		Origin:  q.Get("origin"),
+	}, true
+}

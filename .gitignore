@@ -1,0 +1,11 @@
+.DS_Store
+*.log
+tmp/
+dist/
+build/
+vendor/
+node_modules/
+*.app
+*.dmg
+.DS_Store
+app/bin/
