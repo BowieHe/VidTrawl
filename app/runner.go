@@ -237,7 +237,7 @@ func leftoverMedia(saveName string, since time.Time) []string {
 }
 
 // muxMedia copies the given tracks into one MP4, without re-encoding.
-func muxMedia(ffmpeg string, inputs []string, out string) string {
+func muxMedia(ffmpeg string, inputs []string, out string, onStart func(*exec.Cmd)) string {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}
 	for _, in := range inputs {
 		args = append(args, "-i", in)
@@ -248,9 +248,17 @@ func muxMedia(ffmpeg string, inputs []string, out string) string {
 	args = append(args, "-c", "copy", "-movflags", "+faststart", out)
 
 	cmd := exec.Command(ffmpeg, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Start(); err != nil {
+		_ = os.Remove(out)
+		return err.Error()
+	}
+	if onStart != nil {
+		onStart(cmd)
+	}
+	if err := cmd.Wait(); err != nil {
 		_ = os.Remove(out)
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > 300 {
@@ -284,7 +292,24 @@ func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok,
 		return false, false, "未找到 ffmpeg，已保留分轨文件"
 	}
 	a.updateTask(t.ID, "转换中…", "")
-	if msg := muxMedia(ffmpeg, leftovers, freeOutputPath(saveName)); msg != "" {
+	var muxCmd *exec.Cmd
+	onStart := func(c *exec.Cmd) {
+		muxCmd = c
+		a.mu.Lock()
+		a.cmds[t.ID] = c
+		stopped := a.stopped[t.ID] != ""
+		a.mu.Unlock()
+		if stopped {
+			_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+		}
+	}
+	msg := muxMedia(ffmpeg, leftovers, freeOutputPath(saveName), onStart)
+	a.mu.Lock()
+	if muxCmd != nil && a.cmds[t.ID] == muxCmd {
+		delete(a.cmds, t.ID)
+	}
+	a.mu.Unlock()
+	if msg != "" {
 		return false, false, msg
 	}
 	for _, f := range leftovers {

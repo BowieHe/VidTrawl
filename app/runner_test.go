@@ -141,7 +141,7 @@ func TestMuxMediaConvertsTS(t *testing.T) {
 		t.Skipf("cannot make a test TS: %v", err)
 	}
 	out := filepath.Join(dir, "out.mp4")
-	if msg := muxMedia(ffmpeg, []string{ts}, out); msg != "" {
+	if msg := muxMedia(ffmpeg, []string{ts}, out, nil); msg != "" {
 		t.Fatalf("mux failed: %s", msg)
 	}
 	info, err := os.Stat(out)
