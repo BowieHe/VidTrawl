@@ -1,0 +1,75 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Config is the persisted user settings of VidTrawl.
+type Config struct {
+	// MergeToMP4 makes a finished download a single MP4 file: the engine
+	// muxes audio and video, and leftover TS tracks are converted.
+	MergeToMP4 bool `json:"merge_to_mp4"`
+}
+
+func defaultConfig() Config {
+	return Config{MergeToMP4: true}
+}
+
+// dataDir is where VidTrawl keeps files that are not downloads.
+// VIDTRAWL_DATA_DIR overrides it, for tests.
+func dataDir() string {
+	if d := strings.TrimSpace(os.Getenv("VIDTRAWL_DATA_DIR")); d != "" {
+		return d
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Library/Application Support/VidTrawl")
+}
+
+func configPath() string {
+	return filepath.Join(dataDir(), "config.json")
+}
+
+// loadConfig reads the settings, falling back to the defaults when the
+// file is missing or malformed.
+func loadConfig() Config {
+	cfg := defaultConfig()
+	b, err := os.ReadFile(configPath())
+	if err != nil {
+		return cfg
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		return defaultConfig()
+	}
+	return cfg
+}
+
+// saveConfig writes the settings atomically, so a crash never leaves a
+// half-written config behind.
+func saveConfig(cfg Config) error {
+	dir := dataDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	tmp, err := os.CreateTemp(dir, "config-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, configPath())
+}
