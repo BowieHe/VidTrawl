@@ -38,8 +38,12 @@ func (a *app) nextConfirm() {
 	req := a.pendingConfirm[0]
 	a.mu.Unlock()
 
+	size := formatBytes(req.Size)
+	if size == "" {
+		size = "0 B"
+	}
 	a.confirmName.Set(filepath.Base(req.Path))
-	a.confirmInfo.Set(fmt.Sprintf("%s\n已存在文件大小：%s", req.Path, formatBytes(req.Size)))
+	a.confirmInfo.Set(fmt.Sprintf("%s\n已存在文件大小：%s", req.Path, size))
 	a.confirmOpen.Set(true)
 	if a.win != nil {
 		a.win.Show()

@@ -1,7 +1,10 @@
 package main
 
+import "os"
+
 // startTask runs a task now or queues it behind the active limit.
 func (a *app) startTask(t Task) {
+	_ = os.MkdirAll(downloadsDir(), 0o755)
 	a.mu.Lock()
 	limit := a.maxActive
 	if limit < 1 {

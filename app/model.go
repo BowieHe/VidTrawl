@@ -164,7 +164,6 @@ func (a *app) applySettings(cfg Config) {
 	a.maxActive = cfg.MaxConcurrent
 	a.mu.Unlock()
 	setDownloadDir(cfg.DownloadDir)
-	_ = os.MkdirAll(expandHome(cfg.DownloadDir), 0o755)
 	_ = saveConfig(cfg)
 }
 
