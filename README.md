@@ -37,8 +37,9 @@ on by default:
 - The engine muxes the selected tracks into MP4.
 - If a mux is skipped or fails, the app finds this task's leftover `.ts`
   tracks and combines them with `ffmpeg -c copy`.
-- Turning the switch off keeps the engine's raw output (TS tracks), which is
-  useful when debugging a source or when ffmpeg is unavailable.
+- Turning the switch off keeps the engine's raw output: separate video and
+  audio tracks, or a binary-merged `.ts`. The engine still turns a normal
+  single-track HLS into MP4 on its own.
 
 The setting lives in `~/Library/Application Support/VidTrawl/config.json`.
 Engine output is written to `~/Library/Application Support/VidTrawl/logs/`.
