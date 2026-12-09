@@ -26,9 +26,9 @@ const (
 	mainWidth       = 400
 	mainRowHeight   = 64
 	mainVisibleRows = 5
-	mainHeader      = 54
-	mainNotice      = 20
-	mainMinHeight   = 76
+	mainHeader      = 56
+	mainNotice      = 22
+	mainMinHeight   = 78
 )
 
 // mainContentHeight fits up to mainVisibleRows rows; more rows scroll.
@@ -239,8 +239,10 @@ func statusColor(status string) s.Attr {
 func main() {
 	a := newApp()
 	var win *mygo.Window
+	var quitting bool
 
 	mygo.App.OnQuit(a.killTasks)
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
 	mygo.App.RegisterURLScheme("vidtrawl")
 	mygo.App.OnOpenURL(func(raw string) {
 		if win != nil {
@@ -258,14 +260,17 @@ func main() {
 			Width:          mainWidth,
 			Height:         360,
 			UseContentSize: true,
-			MinWidth:       420,
+			MinWidth:       380,
 			MinHeight:      mainMinHeight,
-			StateKey:       "main-v2",
+			StateKey:       "main-v3",
 			Content:        ui.View(a.view),
 		})
 		a.win = win
 		a.resizeMain(0, false)
 		win.OnClose(func(e *mygo.CloseEvent) {
+			if quitting {
+				return
+			}
 			e.PreventDefault()
 			win.Hide()
 		})
@@ -273,15 +278,18 @@ func main() {
 		a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "VidTrawl 设置",
 			Width:          380,
-			Height:         210,
+			Height:         180,
 			UseContentSize: true,
 			MinWidth:       340,
-			MinHeight:      180,
+			MinHeight:      160,
 			Hidden:         true,
-			StateKey:       "settings",
+			StateKey:       "settings-v2",
 			Content:        ui.View(a.settingsView),
 		})
 		a.settingsWin.OnClose(func(e *mygo.CloseEvent) {
+			if quitting {
+				return
+			}
 			e.PreventDefault()
 			a.settingsWin.Hide()
 		})
