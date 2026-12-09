@@ -479,6 +479,8 @@ func (a *app) runTask(t Task, cfg Config) {
 				a.failNoVideo(t.ID)
 				return
 			}
+		} else {
+			notes = append(notes, "未找到 ffprobe，未校验视频轨")
 		}
 	}
 	notes = a.repairIfNeeded(t, saveName, started, cfg, gen, notes)

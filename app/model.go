@@ -83,6 +83,12 @@ type app struct {
 
 func newApp() *app {
 	cfg := loadConfig()
+	if cfg.MaxConcurrent < 1 {
+		cfg.MaxConcurrent = 1
+	}
+	if cfg.MaxConcurrent > 5 {
+		cfg.MaxConcurrent = 5
+	}
 	setDownloadDir(cfg.DownloadDir)
 	return &app{
 		draft:             ui.NewSignal(""),
