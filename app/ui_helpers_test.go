@@ -47,10 +47,10 @@ func TestMainContentHeight(t *testing.T) {
 		n    int
 		want int
 	}{
-		{0, 78},
-		{1, 120},
-		{5, 376},
-		{6, 376},
+		{0, 92},
+		{1, 134},
+		{5, 390},
+		{6, 390},
 	}
 	for _, c := range cases {
 		if got := mainContentHeight(c.n); got != c.want {

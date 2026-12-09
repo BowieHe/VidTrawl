@@ -13,7 +13,7 @@ import (
 var downloadIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>`))
 
 var (
-	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.Gap(8))
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.PaddingTop(0), s.Gap(8))
 	muted = s.TextColor(s.Palette.TextMuted)
 	row   = s.Of(s.Width(s.Fill), s.Padding(6), s.Gap(8), s.Align(s.Center))
 	small = s.Of(s.Height(22), s.FontSize(10))
@@ -28,9 +28,9 @@ const (
 	mainWidth       = 400
 	mainRowHeight   = 64
 	mainVisibleRows = 5
-	mainHeader      = 56
+	mainHeader      = 70
 	mainNotice      = 22
-	mainMinHeight   = 78
+	mainMinHeight   = 92
 )
 
 // mainContentHeight fits up to mainVisibleRows rows; more rows scroll.
@@ -65,6 +65,7 @@ func (a *app) view() {
 	a.apiOnce.Do(a.startAPI)
 
 	ui.Column().Style(page).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(24), s.NoShrink(true)).DragWindow()
 		ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 			ui.TextInput(a.draft).
 				Placeholder("粘贴 m3u8 链接").
@@ -328,7 +329,8 @@ func main() {
 			UseContentSize: true,
 			MinWidth:       380,
 			MinHeight:      mainMinHeight,
-			StateKey:       "main-v3",
+			TitleBarStyle:  mygo.TitleBarHidden,
+			StateKey:       "main-v4",
 			Content:        ui.View(a.view),
 		})
 		a.win = win
