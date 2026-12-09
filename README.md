@@ -33,11 +33,22 @@ readable and concurrent downloads never collide.
 
 - A compact 400px window: paste a link, press 下载, and the download stacks below.
 - Up to five rows are visible; more rows scroll inside the same window.
+- Two downloads run at once by default; the rest wait in the list. This avoids
+  CDN rate limits (429) and range errors (416).
 - Each row shows a progress bar, speed, ETA, segments, size and actions:
   - 暂停 / 继续 keeps partial segments and resumes them.
   - 取消 stops the engine.
   - 重试 reuses the same save name, so downloaded segments are skipped.
-- All switches live in the separate 设置 window.
+  - 复制链接 appears on failed/canceled rows.
+- Failed rows show a short reason (CDN limit, 416, first-segment failure, slow
+  speed, engine exit, missing video) instead of the raw engine log.
+- After a merge the app checks the output with ffprobe. An audio-only MP4 is
+  marked 失败（视频轨缺失）, not 完成.
+- All switches live in the separate 设置 window, together with the download
+  directory and the concurrent-download limit.
+
+If the target `<title>_t<id>.mp4` already exists, the app shows its size and asks
+whether to overwrite it, save under a new name, or cancel.
 
 ## Merge to MP4
 
@@ -64,8 +75,10 @@ on by default:
   maxrate cap derived from the source, and replaces the original atomically.
 - Turning it off keeps the engine's freeze-frame output and reports the gaps.
 
-The settings live in `~/Library/Application Support/VidTrawl/config.json`.
-Engine output is written to `~/Library/Application Support/VidTrawl/logs/`.
+The settings live in `~/Library/Application Support/VidTrawl/config.json`
+(`merge_to_mp4`, `repair_av_sync`, `allow_missing_segments`, `download_dir`,
+`max_concurrent`). Engine output is written to
+`~/Library/Application Support/VidTrawl/logs/`.
 
 ## Repo layout
 
@@ -90,6 +103,10 @@ vidtrawl/
 - [x] Settings window for merge, repair and missing-segment switches
 - [x] Missing-segment and corrupt-data labels
 - [x] A/V sync repair by filling video gaps with repeated frames
+- [x] Readable failure reasons, copy-link and full failed-row actions
+- [x] Audio-only output validation; successful tasks show 100%
+- [x] Download-directory setting and two-download queue
+- [x] Existing-file overwrite/rename/cancel prompt
 - [ ] ffmpeg download when missing
 - [ ] DASH `.mpd` detection (later)
 
