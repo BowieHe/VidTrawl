@@ -472,6 +472,7 @@ func (a *app) runTask(t Task, cfg Config) {
 			a.updateTask(t.ID, "失败", "没有生成输出文件")
 			return
 		}
+		a.setOutputInfo(t.ID, final)
 		if ffprobe := findFFprobe(); ffprobe != "" {
 			ok, verr := hasVideo(ffprobe, final)
 			if verr == nil && !ok {
@@ -489,6 +490,11 @@ func (a *app) runTask(t Task, cfg Config) {
 	}
 	if a.stopReason(t.ID) != "" {
 		return
+	}
+	if cfg.MergeToMP4 {
+		if final := recentMP4(saveName, started); final != "" {
+			a.setOutputInfo(t.ID, final)
+		}
 	}
 	a.markDone(t.ID, strings.Join(notes, "；"))
 }

@@ -70,8 +70,17 @@ func (a *app) stopTask(id, status, reason string) {
 		}
 	}
 	a.stopped[id] = reason
+	if status == "已取消" {
+		for i := range a.list {
+			if a.list[i].ID == id {
+				a.list[i].FinishedAt = nowStamp()
+				break
+			}
+		}
+	}
 	a.mu.Unlock()
 	a.postTasks()
+	a.saveTasks()
 	if c != nil && c.Process != nil {
 		_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
 	}
@@ -93,14 +102,15 @@ func (a *app) retryTask(id string) {
 		}
 		t = a.list[i]
 		a.list[i] = Task{
-			ID:      t.ID,
-			URL:     t.URL,
-			Title:   t.Title,
-			Status:  "等待中",
-			Referer: t.Referer,
-			Origin:  t.Origin,
-			UA:      t.UA,
-			Cookie:  t.Cookie,
+			ID:        t.ID,
+			URL:       t.URL,
+			Title:     t.Title,
+			Status:    "等待中",
+			CreatedAt: nowStamp(),
+			Referer:   t.Referer,
+			Origin:    t.Origin,
+			UA:        t.UA,
+			Cookie:    t.Cookie,
 		}
 		found = true
 		break
@@ -112,5 +122,6 @@ func (a *app) retryTask(id string) {
 		return
 	}
 	a.postTasks()
+	a.saveTasks()
 	a.startTask(t)
 }

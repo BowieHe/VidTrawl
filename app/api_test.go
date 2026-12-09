@@ -8,6 +8,7 @@ import (
 )
 
 func TestHealth(t *testing.T) {
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
 	a := newApp()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
@@ -21,6 +22,7 @@ func TestHealth(t *testing.T) {
 }
 
 func TestDownloadRejectsNonHTTP(t *testing.T) {
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
 	a := newApp()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/download", strings.NewReader(`{"url":"file:///tmp/x.m3u8"}`))

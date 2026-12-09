@@ -36,7 +36,11 @@ type Task struct {
 	GapSummary string `json:"gap_summary,omitempty"`
 	Repaired   bool   `json:"repaired,omitempty"`
 
-	LogPath string `json:"log_path,omitempty"`
+	LogPath    string `json:"log_path,omitempty"`
+	Output     string `json:"output,omitempty"`
+	OutputSize int64  `json:"output_size,omitempty"`
+	CreatedAt  string `json:"created_at,omitempty"`
+	FinishedAt string `json:"finished_at,omitempty"`
 
 	Referer string `json:"-"`
 	Origin  string `json:"-"`
@@ -64,6 +68,8 @@ type app struct {
 	maxActive      int
 	active         int
 	queue          []string
+	history        []persistedTask
+	persistMu      sync.Mutex
 
 	mu                sync.Mutex
 	list              []Task
@@ -90,9 +96,10 @@ func newApp() *app {
 		cfg.MaxConcurrent = 5
 	}
 	setDownloadDir(cfg.DownloadDir)
+	list, history, seq := loadTaskState()
 	return &app{
 		draft:             ui.NewSignal(""),
-		tasks:             ui.NewSignalFunc([]Task{}, equalTasks),
+		tasks:             ui.NewSignalFunc(list, equalTasks),
 		notice:            ui.NewSignal(""),
 		mergeMP4:          ui.NewSignal(cfg.MergeToMP4),
 		repairAVSync:      ui.NewSignal(cfg.RepairAVSync),
@@ -104,6 +111,9 @@ func newApp() *app {
 		confirmInfo:       ui.NewSignal(""),
 		overwrite:         map[string]bool{},
 		maxActive:         cfg.MaxConcurrent,
+		list:              list,
+		history:           history,
+		seq:               seq,
 		mergeMP4Value:     cfg.MergeToMP4,
 		repairAVSyncValue: cfg.RepairAVSync,
 		allowMissingValue: cfg.AllowMissingSegments,
@@ -222,20 +232,22 @@ func (a *app) addTask(req downloadRequest) (Task, bool) {
 		title = hostOf(req.URL)
 	}
 	t := Task{
-		ID:      fmt.Sprintf("t%d", a.seq),
-		URL:     req.URL,
-		Title:   title,
-		Status:  "等待中",
-		Referer: req.Referer,
-		Origin:  req.Origin,
-		UA:      req.UA,
-		Cookie:  req.Cookie,
+		ID:        fmt.Sprintf("t%d", a.seq),
+		URL:       req.URL,
+		Title:     title,
+		Status:    "等待中",
+		CreatedAt: nowStamp(),
+		Referer:   req.Referer,
+		Origin:    req.Origin,
+		UA:        req.UA,
+		Cookie:    req.Cookie,
 	}
 	a.list = append(a.list, t)
 	a.mu.Unlock()
 
 	a.postTasks()
 	a.showWindow()
+	a.saveTasks()
 	saveName := safeSaveName(t.Title, t.ID)
 	target := filepath.Join(downloadsDir(), saveName+".mp4")
 	if info, err := os.Stat(target); err == nil && !info.IsDir() {
@@ -264,11 +276,17 @@ func (a *app) updateTask(id, status, detail string) {
 			}
 			a.list[i].Status = status
 			a.list[i].Detail = detail
+			if terminalStatus(status) {
+				a.list[i].FinishedAt = nowStamp()
+			}
 			break
 		}
 	}
 	a.mu.Unlock()
 	a.postTasks()
+	if terminalStatus(status) {
+		a.saveTasks()
+	}
 }
 
 // markDone completes a successful task with a full bar, even when some
@@ -283,6 +301,7 @@ func (a *app) markDone(id, detail string) {
 			a.list[i].Status = "完成"
 			a.list[i].Detail = detail
 			a.list[i].Progress = 1
+			a.list[i].FinishedAt = nowStamp()
 			if a.list[i].SegTotal > 0 {
 				a.list[i].SegDone = a.list[i].SegTotal
 			}
@@ -291,6 +310,7 @@ func (a *app) markDone(id, detail string) {
 	}
 	a.mu.Unlock()
 	a.postTasks()
+	a.saveTasks()
 }
 
 // failNoVideo marks an audio-only result as a failure, keeping the audio.
@@ -307,11 +327,13 @@ func (a *app) failNoVideo(id string) {
 			}
 			a.list[i].Status = "失败"
 			a.list[i].Detail = detail
+			a.list[i].FinishedAt = nowStamp()
 			break
 		}
 	}
 	a.mu.Unlock()
 	a.postTasks()
+	a.saveTasks()
 }
 
 func (a *app) setLogPath(id, path string) {
