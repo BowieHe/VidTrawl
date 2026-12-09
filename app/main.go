@@ -282,11 +282,21 @@ func taskDetail(t Task) string {
 	if t.SegTotal > 0 {
 		parts = append(parts, fmt.Sprintf("%d/%d", t.SegDone, t.SegTotal))
 	}
-	if t.BytesTotal > 0 {
-		if t.BytesDone > 0 {
-			parts = append(parts, formatBytes(t.BytesDone)+" / "+formatBytes(t.BytesTotal))
+	total := t.BytesTotal
+	done := t.BytesDone
+	approx := runningStatus(t.Status)
+	if t.Status == "完成" && t.OutputSize > 0 {
+		total, done, approx = t.OutputSize, t.OutputSize, false
+	}
+	if total > 0 {
+		totalStr := formatBytes(total)
+		if approx {
+			totalStr = "≈" + totalStr
+		}
+		if done > 0 && done != total {
+			parts = append(parts, formatBytes(done)+" / "+totalStr)
 		} else {
-			parts = append(parts, formatBytes(t.BytesTotal))
+			parts = append(parts, totalStr)
 		}
 	}
 	if t.Detail != "" {

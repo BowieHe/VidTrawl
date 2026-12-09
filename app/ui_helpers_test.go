@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestFormatBytes(t *testing.T) {
 	cases := []struct {
@@ -56,6 +59,17 @@ func TestMainContentHeight(t *testing.T) {
 		if got := mainContentHeight(c.n); got != c.want {
 			t.Errorf("mainContentHeight(%d) = %d, want %d", c.n, got, c.want)
 		}
+	}
+}
+
+func TestTaskDetailSize(t *testing.T) {
+	running := taskDetail(Task{Status: "下载中…", BytesDone: 100, BytesTotal: 200, SegDone: 1, SegTotal: 4})
+	if !strings.Contains(running, "≈200 B") {
+		t.Fatalf("running detail = %q", running)
+	}
+	done := taskDetail(Task{Status: "完成", OutputSize: 300, BytesDone: 100, BytesTotal: 200})
+	if !strings.Contains(done, "300 B") || strings.Contains(done, "≈") {
+		t.Fatalf("done detail = %q", done)
 	}
 }
 
