@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -106,6 +107,34 @@ func TestTailFile(t *testing.T) {
 	}
 	if got := tailFile(filepath.Join(t.TempDir(), "missing"), 4); got != "" {
 		t.Fatalf("missing tail = %q", got)
+	}
+}
+
+func TestMuxMediaConvertsTS(t *testing.T) {
+	ffmpeg := findFFmpeg()
+	if ffmpeg == "" {
+		t.Skip("ffmpeg not installed")
+	}
+	dir := t.TempDir()
+	ts := filepath.Join(dir, "in.ts")
+	make := exec.Command(ffmpeg,
+		"-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "testsrc=size=160x120:rate=10",
+		"-f", "lavfi", "-i", "sine=frequency=440",
+		"-t", "1", "-c:v", "libx264", "-c:a", "aac", "-f", "mpegts", ts)
+	if err := make.Run(); err != nil {
+		t.Skipf("cannot make a test TS: %v", err)
+	}
+	out := filepath.Join(dir, "out.mp4")
+	if msg := muxMedia(ffmpeg, []string{ts}, out); msg != "" {
+		t.Fatalf("mux failed: %s", msg)
+	}
+	info, err := os.Stat(out)
+	if err != nil {
+		t.Fatalf("output missing: %v", err)
+	}
+	if info.Size() == 0 {
+		t.Fatal("output is empty")
 	}
 }
 
