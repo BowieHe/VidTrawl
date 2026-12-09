@@ -55,6 +55,9 @@ func findFFmpeg() string {
 	if p := strings.TrimSpace(os.Getenv("VIDTRAWL_FFMPEG")); p != "" && isExec(p) {
 		return p
 	}
+	if p := ffmpegInstallPath(); isExec(p) {
+		return p
+	}
 	home, _ := os.UserHomeDir()
 	candidates := []string{
 		filepath.Join(home, "Library/Application Support/m3u8-merge/node_modules/ffmpeg-static/ffmpeg"),

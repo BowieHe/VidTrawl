@@ -200,6 +200,11 @@ func (a *app) settingsView() {
 			})
 			ui.StepSlider(a.maxConcurrent, 1, 5, 1).Style(s.Width(s.Fill))
 		})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			ui.Text("ffmpeg").Style(s.FontSize(12))
+			ui.Text(a.ffmpegStatus).Style(muted, s.FontSize(10), s.MaxLines(2))
+			ui.Button("下载 ffmpeg").Style(s.Height(24), s.FontSize(10)).OnClick(func() { a.downloadFFmpeg() })
+		})
 	})
 }
 
@@ -365,12 +370,12 @@ func main() {
 		a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "VidTrawl 设置",
 			Width:          380,
-			Height:         280,
+			Height:         330,
 			UseContentSize: true,
 			MinWidth:       340,
-			MinHeight:      240,
+			MinHeight:      280,
 			Hidden:         true,
-			StateKey:       "settings-v4",
+			StateKey:       "settings-v5",
 			Content:        ui.View(a.settingsView),
 		})
 		a.settingsWin.OnClose(func(e *mygo.CloseEvent) {

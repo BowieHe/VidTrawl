@@ -60,19 +60,21 @@ type app struct {
 	allowMissing  *ui.Signal[bool]
 	downloadDir   *ui.Signal[string]
 	maxConcurrent *ui.Signal[float64]
+	ffmpegStatus  *ui.Signal[string]
 
-	confirmOpen    *ui.Signal[bool]
-	confirmName    *ui.Signal[string]
-	confirmInfo    *ui.Signal[string]
-	pendingConfirm []confirmRequest
-	overwrite      map[string]bool
-	confirmHandled bool
-	maxActive      int
-	active         int
-	queue          []string
-	history        []persistedTask
-	retryTimers    map[string]*time.Timer
-	persistMu      sync.Mutex
+	confirmOpen       *ui.Signal[bool]
+	confirmName       *ui.Signal[string]
+	confirmInfo       *ui.Signal[string]
+	pendingConfirm    []confirmRequest
+	overwrite         map[string]bool
+	confirmHandled    bool
+	maxActive         int
+	active            int
+	queue             []string
+	ffmpegDownloading bool
+	history           []persistedTask
+	retryTimers       map[string]*time.Timer
+	persistMu         sync.Mutex
 
 	mu                sync.Mutex
 	list              []Task
@@ -109,6 +111,7 @@ func newApp() *app {
 		allowMissing:      ui.NewSignal(cfg.AllowMissingSegments),
 		downloadDir:       ui.NewSignal(cfg.DownloadDir),
 		maxConcurrent:     ui.NewSignal(float64(cfg.MaxConcurrent)),
+		ffmpegStatus:      ui.NewSignal(ffmpegStatusText()),
 		confirmOpen:       ui.NewSignal(false),
 		confirmName:       ui.NewSignal(""),
 		confirmInfo:       ui.NewSignal(""),
