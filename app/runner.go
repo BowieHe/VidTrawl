@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,36 +69,88 @@ func findFFmpeg() string {
 }
 
 func downloadsDir() string {
+	if d := strings.TrimSpace(os.Getenv("VIDTRAWL_DOWNLOADS_DIR")); d != "" {
+		return d
+	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, "Downloads")
 }
 
 func tmpDir() string {
-	home, _ := os.UserHomeDir()
-	dir := filepath.Join(home, "Library/Application Support/VidTrawl/tmp")
+	dir := filepath.Join(dataDir(), "tmp")
 	_ = os.MkdirAll(dir, 0o755)
 	return dir
 }
 
-func (a *app) runTask(t Task) {
-	engine := findEngine()
-	if engine == "" {
-		a.updateTask(t.ID, "失败", "未找到 N_m3u8DL-RE（放到 app/bin 或安装到 PATH）")
+// safeSaveName turns a page title into a file name the engine can use,
+// and adds the task ID so concurrent downloads never share a prefix.
+func safeSaveName(title, id string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(title) {
+		switch r {
+		case '/', '\\', ':', '*', '?', '"', '<', '>', '|':
+			b.WriteRune('_')
+		default:
+			if r < 0x20 || r == 0x7f {
+				b.WriteRune('_')
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	name := strings.Join(strings.Fields(b.String()), " ")
+	name = strings.Trim(name, " ._")
+	if name == "" {
+		name = "video"
+	}
+	if r := []rune(name); len(r) > 80 {
+		name = strings.Trim(string(r[:80]), " ._")
+	}
+	return name + "_" + id
+}
+
+// freeOutputPath returns a path in Downloads that no file uses yet, so a
+// muxed download never overwrites an earlier one.
+func freeOutputPath(saveName string) string {
+	dir := downloadsDir()
+	p := filepath.Join(dir, saveName+".mp4")
+	if _, err := os.Stat(p); os.IsNotExist(err) {
+		return p
+	}
+	for i := 2; i < 1000; i++ {
+		q := filepath.Join(dir, fmt.Sprintf("%s (%d).mp4", saveName, i))
+		if _, err := os.Stat(q); os.IsNotExist(err) {
+			return q
+		}
+	}
+	return p
+}
+
+// renameMuxOutput turns the engine's "<name>.MUX.mp4" into "<name>.mp4".
+func renameMuxOutput(saveName string) {
+	src := filepath.Join(downloadsDir(), saveName+".MUX.mp4")
+	if _, err := os.Stat(src); err != nil {
 		return
 	}
+	_ = os.Rename(src, freeOutputPath(saveName))
+}
 
+func buildArgs(t Task, saveName, ffmpeg string, mergeMP4 bool) []string {
 	args := []string{
 		t.URL,
 		"--save-dir", downloadsDir(),
 		"--tmp-dir", tmpDir(),
+		"--save-name", saveName,
 		"--auto-select",
 		"--concurrent-download",
 		"--download-retry-count", "20",
 		"--use-system-proxy",
-		"--mux-after-done", "format=mp4",
 	}
-	if ff := findFFmpeg(); ff != "" {
-		args = append(args, "--ffmpeg-binary-path", ff)
+	if mergeMP4 {
+		args = append(args, "--mux-after-done", "format=mp4")
+	}
+	if ffmpeg != "" {
+		args = append(args, "--ffmpeg-binary-path", ffmpeg)
 	}
 	addHeader := func(name, value string) {
 		if strings.TrimSpace(value) != "" {
@@ -108,6 +161,19 @@ func (a *app) runTask(t Task) {
 	addHeader("Origin", t.Origin)
 	addHeader("User-Agent", t.UA)
 	addHeader("Cookie", t.Cookie)
+	return args
+}
+
+func (a *app) runTask(t Task) {
+	engine := findEngine()
+	if engine == "" {
+		a.updateTask(t.ID, "失败", "未找到 N_m3u8DL-RE（放到 app/bin 或安装到 PATH）")
+		return
+	}
+
+	ffmpeg := findFFmpeg()
+	saveName := safeSaveName(t.Title, t.ID)
+	args := buildArgs(t, saveName, ffmpeg, true)
 
 	cmd := exec.Command(engine, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -136,6 +202,7 @@ func (a *app) runTask(t Task) {
 		a.updateTask(t.ID, "失败", msg)
 		return
 	}
+	renameMuxOutput(saveName)
 	a.updateTask(t.ID, "完成", "")
 }
 
