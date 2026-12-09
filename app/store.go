@@ -29,6 +29,7 @@ type persistedTask struct {
 	GapCount   int    `json:"gap_count,omitempty"`
 	GapSummary string `json:"gap_summary,omitempty"`
 	Repaired   bool   `json:"repaired,omitempty"`
+	Retries    int    `json:"retries,omitempty"`
 
 	LogPath    string `json:"log_path,omitempty"`
 	Output     string `json:"output,omitempty"`
@@ -58,7 +59,7 @@ func toPersisted(t Task, stripHeaders bool) persistedTask {
 		SegDone:  t.SegDone, SegTotal: t.SegTotal,
 		BytesDone: t.BytesDone, BytesTotal: t.BytesTotal,
 		FailedSegments: t.FailedSegments, FailedTotal: t.FailedTotal, CorruptPackets: t.CorruptPackets,
-		GapCount: t.GapCount, GapSummary: t.GapSummary, Repaired: t.Repaired,
+		GapCount: t.GapCount, GapSummary: t.GapSummary, Repaired: t.Repaired, Retries: t.Retries,
 		LogPath: t.LogPath, Output: t.Output, OutputSize: t.OutputSize,
 		CreatedAt: t.CreatedAt, FinishedAt: t.FinishedAt,
 	}
@@ -75,7 +76,7 @@ func fromPersisted(p persistedTask) Task {
 		SegDone:  p.SegDone, SegTotal: p.SegTotal,
 		BytesDone: p.BytesDone, BytesTotal: p.BytesTotal,
 		FailedSegments: p.FailedSegments, FailedTotal: p.FailedTotal, CorruptPackets: p.CorruptPackets,
-		GapCount: p.GapCount, GapSummary: p.GapSummary, Repaired: p.Repaired,
+		GapCount: p.GapCount, GapSummary: p.GapSummary, Repaired: p.Repaired, Retries: p.Retries,
 		LogPath: p.LogPath, Output: p.Output, OutputSize: p.OutputSize,
 		CreatedAt: p.CreatedAt, FinishedAt: p.FinishedAt,
 		Referer: p.Referer, Origin: p.Origin, UA: p.UA, Cookie: p.Cookie,

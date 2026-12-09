@@ -60,6 +60,7 @@ func (a *app) cancelTask(id string) {
 }
 
 func (a *app) stopTask(id, status, reason string) {
+	a.stopRetry(id)
 	a.mu.Lock()
 	var c = a.cmds[id]
 	for i := range a.list {
@@ -89,6 +90,7 @@ func (a *app) stopTask(id, status, reason string) {
 // retryTask runs a paused, canceled or failed task again with the same
 // save name, so the engine skips segments it already downloaded.
 func (a *app) retryTask(id string) {
+	a.stopRetry(id)
 	a.mu.Lock()
 	var t Task
 	found := false
@@ -107,6 +109,7 @@ func (a *app) retryTask(id string) {
 			Title:     t.Title,
 			Status:    "等待中",
 			CreatedAt: nowStamp(),
+			Retries:   t.Retries,
 			Referer:   t.Referer,
 			Origin:    t.Origin,
 			UA:        t.UA,

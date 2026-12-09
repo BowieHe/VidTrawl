@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -35,6 +36,7 @@ type Task struct {
 	GapCount   int    `json:"gap_count,omitempty"`
 	GapSummary string `json:"gap_summary,omitempty"`
 	Repaired   bool   `json:"repaired,omitempty"`
+	Retries    int    `json:"retries,omitempty"`
 
 	LogPath    string `json:"log_path,omitempty"`
 	Output     string `json:"output,omitempty"`
@@ -69,6 +71,7 @@ type app struct {
 	active         int
 	queue          []string
 	history        []persistedTask
+	retryTimers    map[string]*time.Timer
 	persistMu      sync.Mutex
 
 	mu                sync.Mutex
@@ -110,6 +113,7 @@ func newApp() *app {
 		confirmName:       ui.NewSignal(""),
 		confirmInfo:       ui.NewSignal(""),
 		overwrite:         map[string]bool{},
+		retryTimers:       map[string]*time.Timer{},
 		maxActive:         cfg.MaxConcurrent,
 		list:              list,
 		history:           history,

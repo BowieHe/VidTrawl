@@ -121,6 +121,9 @@ func (a *app) view() {
 					case t.Status == "已暂停":
 						ui.Button("继续").Style(small).OnClick(func() { a.retryTask(t.ID) })
 						ui.Button("取消").Style(small).OnClick(func() { a.cancelTask(t.ID) })
+					case t.Status == "等待重试":
+						ui.Button("取消").Style(small).OnClick(func() { a.cancelTask(t.ID) })
+						ui.Button("重试").Style(small).OnClick(func() { a.retryTask(t.ID) })
 					case t.Status == "失败" || t.Status == "已取消" || t.Status == "已中断":
 						ui.Button("复制链接").Style(small).OnClick(func() { a.copyLink(t) })
 						ui.Button("重试").Style(small).OnClick(func() { a.retryTask(t.ID) })
@@ -252,7 +255,7 @@ func barValue(t Task) float64 {
 		return t.Progress
 	}
 	switch t.Status {
-	case "等待中", "等待确认", "完成", "失败", "已取消", "已中断":
+	case "等待中", "等待确认", "等待重试", "完成", "失败", "已取消", "已中断":
 		return 0
 	default:
 		return -1
@@ -298,7 +301,7 @@ func statusColor(status string) s.Attr {
 		return s.TextColor(s.Hex("#4ade80"))
 	case "失败":
 		return s.TextColor(s.Hex("#f87171"))
-	case "已中断":
+	case "已中断", "等待重试":
 		return s.TextColor(s.Hex("#fbbf24"))
 	default:
 		return muted

@@ -447,6 +447,7 @@ func (a *app) runTask(t Task, cfg Config) {
 		}
 		a.setLogPath(t.ID, logPath)
 		a.updateTask(t.ID, "失败", msg)
+		a.scheduleRetry(t.ID, msg)
 		return
 	}
 
@@ -470,6 +471,7 @@ func (a *app) runTask(t Task, cfg Config) {
 		if final == "" {
 			a.setLogPath(t.ID, logPath)
 			a.updateTask(t.ID, "失败", "没有生成输出文件")
+			a.scheduleRetry(t.ID, "没有生成输出文件")
 			return
 		}
 		a.setOutputInfo(t.ID, final)
@@ -478,6 +480,7 @@ func (a *app) runTask(t Task, cfg Config) {
 			if verr == nil && !ok {
 				a.setLogPath(t.ID, logPath)
 				a.failNoVideo(t.ID)
+				a.scheduleRetry(t.ID, "视频轨缺失，只下载到了音频")
 				return
 			}
 		} else {
