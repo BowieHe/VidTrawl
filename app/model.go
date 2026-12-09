@@ -28,20 +28,26 @@ type app struct {
 	tasks  *ui.Signal[[]Task]
 	notice *ui.Signal[string]
 
-	mu      sync.Mutex
-	list    []Task
-	cmds    map[string]*exec.Cmd
-	ctx     *ui.Context
-	seq     int
-	apiOnce sync.Once
+	mergeMP4 *ui.Signal[bool]
+
+	mu            sync.Mutex
+	list          []Task
+	cmds          map[string]*exec.Cmd
+	mergeMP4Value bool
+	ctx           *ui.Context
+	seq           int
+	apiOnce       sync.Once
 }
 
 func newApp() *app {
+	cfg := loadConfig()
 	return &app{
-		draft:  ui.NewSignal(""),
-		tasks:  ui.NewSignalFunc([]Task{}, equalTasks),
-		notice: ui.NewSignal(""),
-		cmds:   map[string]*exec.Cmd{},
+		draft:         ui.NewSignal(""),
+		tasks:         ui.NewSignalFunc([]Task{}, equalTasks),
+		notice:        ui.NewSignal(""),
+		mergeMP4:      ui.NewSignal(cfg.MergeToMP4),
+		mergeMP4Value: cfg.MergeToMP4,
+		cmds:          map[string]*exec.Cmd{},
 	}
 }
 
@@ -83,6 +89,12 @@ func (a *app) setNotice(text string) {
 	}
 }
 
+func (a *app) mergeSetting() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.mergeMP4Value
+}
+
 func (a *app) addTask(req downloadRequest) (Task, bool) {
 	a.mu.Lock()
 	for _, t := range a.list {
@@ -110,7 +122,7 @@ func (a *app) addTask(req downloadRequest) (Task, bool) {
 	a.mu.Unlock()
 
 	a.postTasks()
-	go a.runTask(t)
+	go a.runTask(t, a.mergeSetting())
 	return t, true
 }
 

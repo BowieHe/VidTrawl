@@ -32,6 +32,18 @@ func (a *app) view() {
 			})
 		})
 
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Switch(a.mergeMP4, "下载后合并为 MP4")
+			ui.Text("关闭后保留原始 TS 和分轨文件").Style(muted, s.FontSize(11))
+		})
+		ui.Effect(func() {
+			v := a.mergeMP4.Get()
+			a.mu.Lock()
+			a.mergeMP4Value = v
+			a.mu.Unlock()
+			_ = saveConfig(Config{MergeToMP4: v})
+		})
+
 		ui.Text(a.notice).Style(muted, s.FontSize(11))
 
 		ui.For(a.tasks, func(t Task) string { return t.ID }, func(t Task) {

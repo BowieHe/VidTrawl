@@ -6,8 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/egoist/mygo"
 )
@@ -164,7 +167,97 @@ func buildArgs(t Task, saveName, ffmpeg string, mergeMP4 bool) []string {
 	return args
 }
 
-func (a *app) runTask(t Task) {
+// leftoverMedia lists the files this task left in Downloads: TS tracks, or
+// MP4 tracks when a mux failed. The save name is unique per task, and the
+// modification time keeps older downloads of the same title out.
+func leftoverMedia(saveName string, since time.Time) []string {
+	dir := downloadsDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if strings.HasSuffix(name, ".MUX.mp4") {
+			continue
+		}
+		if name != saveName && !strings.HasPrefix(name, saveName+".") {
+			continue
+		}
+		switch strings.ToLower(filepath.Ext(name)) {
+		case ".ts", ".mp4":
+		default:
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.ModTime().Before(since.Add(-2*time.Second)) {
+			continue
+		}
+		out = append(out, filepath.Join(dir, name))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// muxMedia copies the given tracks into one MP4, without re-encoding.
+func muxMedia(ffmpeg string, inputs []string, out string) string {
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}
+	for _, in := range inputs {
+		args = append(args, "-i", in)
+	}
+	for i := range inputs {
+		args = append(args, "-map", strconv.Itoa(i))
+	}
+	args = append(args, "-c", "copy", "-movflags", "+faststart", out)
+
+	cmd := exec.Command(ffmpeg, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if len(msg) > 300 {
+			msg = msg[len(msg)-300:]
+		}
+		if msg == "" {
+			msg = err.Error()
+		}
+		return msg
+	}
+	return ""
+}
+
+// finalize turns this task's leftover tracks into a single MP4. It reports
+// whether the result is a finished MP4, and a note for the task detail.
+func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (bool, string) {
+	dir := downloadsDir()
+	final := filepath.Join(dir, saveName+".mp4")
+	if len(leftovers) == 1 && strings.EqualFold(filepath.Ext(leftovers[0]), ".mp4") {
+		if leftovers[0] == final {
+			return true, ""
+		}
+		if err := os.Rename(leftovers[0], freeOutputPath(saveName)); err != nil {
+			return false, err.Error()
+		}
+		return true, ""
+	}
+	if ffmpeg == "" {
+		return false, "未找到 ffmpeg，已保留分轨文件"
+	}
+	a.updateTask(t.ID, "转换中…", "")
+	if msg := muxMedia(ffmpeg, leftovers, freeOutputPath(saveName)); msg != "" {
+		return false, msg
+	}
+	for _, f := range leftovers {
+		_ = os.Remove(f)
+	}
+	return true, ""
+}
+
+func (a *app) runTask(t Task, mergeMP4 bool) {
 	engine := findEngine()
 	if engine == "" {
 		a.updateTask(t.ID, "失败", "未找到 N_m3u8DL-RE（放到 app/bin 或安装到 PATH）")
@@ -173,7 +266,7 @@ func (a *app) runTask(t Task) {
 
 	ffmpeg := findFFmpeg()
 	saveName := safeSaveName(t.Title, t.ID)
-	args := buildArgs(t, saveName, ffmpeg, true)
+	args := buildArgs(t, saveName, ffmpeg, mergeMP4)
 
 	cmd := exec.Command(engine, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -190,8 +283,27 @@ func (a *app) runTask(t Task) {
 		a.mu.Unlock()
 	}()
 
+	started := time.Now()
 	a.updateTask(t.ID, "下载中…", "")
-	if err := cmd.Run(); err != nil {
+	err := cmd.Run()
+	// Find the tracks before renaming the muxed file, so the muxed output
+	// is not mistaken for a leftover.
+	leftovers := leftoverMedia(saveName, started)
+	if err == nil {
+		renameMuxOutput(saveName)
+	}
+
+	note := ""
+	converted := false
+	if mergeMP4 && len(leftovers) > 0 {
+		converted, note = a.finalize(t, saveName, ffmpeg, leftovers)
+	}
+
+	if err != nil {
+		if converted {
+			a.updateTask(t.ID, "完成", "已合并分轨为 MP4（引擎混流失败后兜底）")
+			return
+		}
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > 400 {
 			msg = msg[len(msg)-400:]
@@ -202,8 +314,11 @@ func (a *app) runTask(t Task) {
 		a.updateTask(t.ID, "失败", msg)
 		return
 	}
-	renameMuxOutput(saveName)
-	a.updateTask(t.ID, "完成", "")
+	if converted {
+		a.updateTask(t.ID, "完成", "已合并分轨为 MP4")
+		return
+	}
+	a.updateTask(t.ID, "完成", note)
 }
 
 func (a *app) killTasks() {

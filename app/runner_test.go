@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSafeSaveName(t *testing.T) {
@@ -45,6 +46,53 @@ func TestBuildArgsUsesSaveName(t *testing.T) {
 	}
 	if !strings.Contains(joined, "--ffmpeg-binary-path /opt/homebrew/bin/ffmpeg") {
 		t.Fatalf("missing ffmpeg path: %s", joined)
+	}
+}
+
+func TestBuildArgsWithoutMerge(t *testing.T) {
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
+	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", t.TempDir())
+	task := Task{ID: "t1", URL: "https://example.com/a.m3u8"}
+
+	joined := strings.Join(buildArgs(task, "a_t1", "", false), " ")
+	if strings.Contains(joined, "--mux-after-done") {
+		t.Fatalf("mux should be off: %s", joined)
+	}
+	if strings.Contains(joined, "--ffmpeg-binary-path") {
+		t.Fatalf("no ffmpeg path should be passed: %s", joined)
+	}
+}
+
+func TestLeftoverMedia(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", dir)
+	since := time.Now()
+
+	recent := []string{"Demo_t1.ts", "Demo_t1.eng.ts", "Demo_t1.MUX.mp4", "Demo_t1.txt"}
+	for _, name := range recent {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := filepath.Join(dir, "Demo_t1.old.ts")
+	if err := os.WriteFile(old, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(old, since.Add(-time.Hour), since.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "Demo_t1.dir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := leftoverMedia("Demo_t1", since)
+	var names []string
+	for _, p := range got {
+		names = append(names, filepath.Base(p))
+	}
+	want := []string{"Demo_t1.eng.ts", "Demo_t1.ts"}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Fatalf("leftovers = %v, want %v", names, want)
 	}
 }
 
