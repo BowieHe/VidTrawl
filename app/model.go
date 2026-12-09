@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -34,6 +36,8 @@ type Task struct {
 	GapSummary string `json:"gap_summary,omitempty"`
 	Repaired   bool   `json:"repaired,omitempty"`
 
+	LogPath string `json:"log_path,omitempty"`
+
 	Referer string `json:"-"`
 	Origin  string `json:"-"`
 	UA      string `json:"-"`
@@ -45,9 +49,21 @@ type app struct {
 	tasks  *ui.Signal[[]Task]
 	notice *ui.Signal[string]
 
-	mergeMP4     *ui.Signal[bool]
-	repairAVSync *ui.Signal[bool]
-	allowMissing *ui.Signal[bool]
+	mergeMP4      *ui.Signal[bool]
+	repairAVSync  *ui.Signal[bool]
+	allowMissing  *ui.Signal[bool]
+	downloadDir   *ui.Signal[string]
+	maxConcurrent *ui.Signal[float64]
+
+	confirmOpen    *ui.Signal[bool]
+	confirmName    *ui.Signal[string]
+	confirmInfo    *ui.Signal[string]
+	pendingConfirm []confirmRequest
+	overwrite      map[string]bool
+	confirmHandled bool
+	maxActive      int
+	active         int
+	queue          []string
 
 	mu                sync.Mutex
 	list              []Task
@@ -67,6 +83,7 @@ type app struct {
 
 func newApp() *app {
 	cfg := loadConfig()
+	setDownloadDir(cfg.DownloadDir)
 	return &app{
 		draft:             ui.NewSignal(""),
 		tasks:             ui.NewSignalFunc([]Task{}, equalTasks),
@@ -74,6 +91,13 @@ func newApp() *app {
 		mergeMP4:          ui.NewSignal(cfg.MergeToMP4),
 		repairAVSync:      ui.NewSignal(cfg.RepairAVSync),
 		allowMissing:      ui.NewSignal(cfg.AllowMissingSegments),
+		downloadDir:       ui.NewSignal(cfg.DownloadDir),
+		maxConcurrent:     ui.NewSignal(float64(cfg.MaxConcurrent)),
+		confirmOpen:       ui.NewSignal(false),
+		confirmName:       ui.NewSignal(""),
+		confirmInfo:       ui.NewSignal(""),
+		overwrite:         map[string]bool{},
+		maxActive:         cfg.MaxConcurrent,
 		mergeMP4Value:     cfg.MergeToMP4,
 		repairAVSyncValue: cfg.RepairAVSync,
 		allowMissingValue: cfg.AllowMissingSegments,
@@ -124,11 +148,23 @@ func (a *app) setNotice(text string) {
 // applySettings copies the UI switches to the values download goroutines
 // read, and persists them.
 func (a *app) applySettings(cfg Config) {
+	if strings.TrimSpace(cfg.DownloadDir) == "" {
+		cfg.DownloadDir = "~/Downloads"
+	}
+	if cfg.MaxConcurrent < 1 {
+		cfg.MaxConcurrent = 1
+	}
+	if cfg.MaxConcurrent > 5 {
+		cfg.MaxConcurrent = 5
+	}
 	a.mu.Lock()
 	a.mergeMP4Value = cfg.MergeToMP4
 	a.repairAVSyncValue = cfg.RepairAVSync
 	a.allowMissingValue = cfg.AllowMissingSegments
+	a.maxActive = cfg.MaxConcurrent
 	a.mu.Unlock()
+	setDownloadDir(cfg.DownloadDir)
+	_ = os.MkdirAll(expandHome(cfg.DownloadDir), 0o755)
 	_ = saveConfig(cfg)
 }
 
@@ -139,6 +175,8 @@ func (a *app) settings() Config {
 		MergeToMP4:           a.mergeMP4Value,
 		RepairAVSync:         a.repairAVSyncValue,
 		AllowMissingSegments: a.allowMissingValue,
+		DownloadDir:          downloadDirSetting(),
+		MaxConcurrent:        a.maxActive,
 	}
 }
 
@@ -180,7 +218,22 @@ func (a *app) addTask(req downloadRequest) (Task, bool) {
 	a.mu.Unlock()
 
 	a.postTasks()
-	go a.runTask(t, a.settings())
+	saveName := safeSaveName(t.Title, t.ID)
+	target := filepath.Join(downloadsDir(), saveName+".mp4")
+	if info, err := os.Stat(target); err == nil && !info.IsDir() {
+		a.mu.Lock()
+		for i := range a.list {
+			if a.list[i].ID == t.ID {
+				a.list[i].Status = "等待确认"
+			}
+		}
+		t.Status = "等待确认"
+		a.mu.Unlock()
+		a.postTasks()
+		a.enqueueConfirm(t, target, info.Size())
+		return t, true
+	}
+	a.startTask(t)
 	return t, true
 }
 
@@ -198,6 +251,60 @@ func (a *app) updateTask(id, status, detail string) {
 	}
 	a.mu.Unlock()
 	a.postTasks()
+}
+
+// markDone completes a successful task with a full bar, even when some
+// segments were skipped.
+func (a *app) markDone(id, detail string) {
+	a.mu.Lock()
+	for i := range a.list {
+		if a.list[i].ID == id {
+			if a.stopped[id] != "" {
+				break
+			}
+			a.list[i].Status = "完成"
+			a.list[i].Detail = detail
+			a.list[i].Progress = 1
+			if a.list[i].SegTotal > 0 {
+				a.list[i].SegDone = a.list[i].SegTotal
+			}
+			break
+		}
+	}
+	a.mu.Unlock()
+	a.postTasks()
+}
+
+// failNoVideo marks an audio-only result as a failure, keeping the audio.
+func (a *app) failNoVideo(id string) {
+	a.mu.Lock()
+	for i := range a.list {
+		if a.list[i].ID == id {
+			if a.stopped[id] != "" {
+				break
+			}
+			detail := "视频轨缺失，只下载到了音频"
+			if a.list[i].SegTotal > 0 {
+				detail = fmt.Sprintf("视频轨缺失，只下载到了音频（%d/%d 分片）", a.list[i].SegDone, a.list[i].SegTotal)
+			}
+			a.list[i].Status = "失败"
+			a.list[i].Detail = detail
+			break
+		}
+	}
+	a.mu.Unlock()
+	a.postTasks()
+}
+
+func (a *app) setLogPath(id, path string) {
+	a.mu.Lock()
+	for i := range a.list {
+		if a.list[i].ID == id {
+			a.list[i].LogPath = path
+			break
+		}
+	}
+	a.mu.Unlock()
 }
 
 // updateProgress merges a parsed engine snapshot into the task.

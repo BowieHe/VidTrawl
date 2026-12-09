@@ -1,6 +1,20 @@
 package main
 
-import "syscall"
+import (
+	"syscall"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func (a *app) copyLink(t Task) {
+	if t.URL == "" {
+		return
+	}
+	if c := ui.Current(); c != nil {
+		c.Clipboard().SetText(t.URL)
+		c.Toast("链接已复制")
+	}
+}
 
 func runningStatus(status string) bool {
 	switch status {
@@ -98,5 +112,5 @@ func (a *app) retryTask(id string) {
 		return
 	}
 	a.postTasks()
-	go a.runTask(t, a.settings())
+	a.startTask(t)
 }

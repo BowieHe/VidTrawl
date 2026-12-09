@@ -76,6 +76,9 @@ func downloadsDir() string {
 	if d := strings.TrimSpace(os.Getenv("VIDTRAWL_DOWNLOADS_DIR")); d != "" {
 		return d
 	}
+	if d := downloadDirSetting(); d != "" {
+		return expandHome(d)
+	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, "Downloads")
 }
@@ -159,13 +162,21 @@ func freeOutputPath(saveName string) string {
 	return p
 }
 
-// renameMuxOutput turns the engine's "<name>.MUX.mp4" into "<name>.mp4".
-func renameMuxOutput(saveName string) {
+func outputPathFor(saveName string, overwrite bool) string {
+	if overwrite {
+		return filepath.Join(downloadsDir(), saveName+".mp4")
+	}
+	return freeOutputPath(saveName)
+}
+
+// renameMuxOutput turns the engine's "<name>.MUX.mp4" into "<name>.mp4",
+// replacing the old target when the user chose overwrite.
+func (a *app) renameMuxOutput(t Task, saveName string) {
 	src := filepath.Join(downloadsDir(), saveName+".MUX.mp4")
 	if _, err := os.Stat(src); err != nil {
 		return
 	}
-	_ = os.Rename(src, freeOutputPath(saveName))
+	_ = os.Rename(src, outputPathFor(saveName, a.overwriteTask(t.ID)))
 }
 
 func buildArgs(t Task, saveName, ffmpeg string, cfg Config) []string {
@@ -276,6 +287,7 @@ func muxMedia(ffmpeg string, inputs []string, out string, onStart func(*exec.Cmd
 // whether the result is a finished MP4, whether it did any work, and a note
 // for the task detail.
 func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok, did bool, note string) {
+	overwrite := a.overwriteTask(t.ID)
 	dir := downloadsDir()
 	final := filepath.Join(dir, saveName+".mp4")
 	if len(leftovers) == 1 && strings.EqualFold(filepath.Ext(leftovers[0]), ".mp4") {
@@ -283,7 +295,7 @@ func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok,
 			// The engine already produced the final file; leave it alone.
 			return true, false, ""
 		}
-		if err := os.Rename(leftovers[0], freeOutputPath(saveName)); err != nil {
+		if err := os.Rename(leftovers[0], outputPathFor(saveName, overwrite)); err != nil {
 			return false, false, err.Error()
 		}
 		return true, true, ""
@@ -303,7 +315,12 @@ func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok,
 			_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
 		}
 	}
-	msg := muxMedia(ffmpeg, leftovers, freeOutputPath(saveName), onStart)
+	target := outputPathFor(saveName, overwrite)
+	out := target
+	if overwrite {
+		out = target + ".new.mp4"
+	}
+	msg := muxMedia(ffmpeg, leftovers, out, onStart)
 	a.mu.Lock()
 	if muxCmd != nil && a.cmds[t.ID] == muxCmd {
 		delete(a.cmds, t.ID)
@@ -311,6 +328,12 @@ func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok,
 	a.mu.Unlock()
 	if msg != "" {
 		return false, false, msg
+	}
+	if overwrite {
+		if err := os.Rename(out, target); err != nil {
+			_ = os.Remove(out)
+			return false, false, err.Error()
+		}
 	}
 	for _, f := range leftovers {
 		_ = os.Remove(f)
@@ -391,7 +414,7 @@ func (a *app) runTask(t Task, cfg Config) {
 	// is not mistaken for a leftover.
 	leftovers := leftoverMedia(saveName, started)
 	if err == nil {
-		renameMuxOutput(saveName)
+		a.renameMuxOutput(t, saveName)
 	} else {
 		_ = os.Remove(filepath.Join(downloadsDir(), saveName+".MUX.mp4"))
 	}
@@ -410,24 +433,11 @@ func (a *app) runTask(t Task, cfg Config) {
 	success := err == nil || fallback
 	if !success {
 		msg := ""
-		if failed > 0 {
-			if failedTotal > 0 {
-				msg = fmt.Sprintf("%d 个分片下载失败（共 %d 个）", failed, failedTotal)
-			} else {
-				msg = fmt.Sprintf("%d 个分片下载失败", failed)
-			}
+		if logPath == "" {
+			msg = oneLine(strings.TrimSpace(stderr.String()), 120)
 		}
 		if msg == "" {
-			msg = tailFile(logPath, 400)
-			if msg == "" {
-				msg = strings.TrimSpace(stderr.String())
-				if len(msg) > 400 {
-					msg = msg[len(msg)-400:]
-				}
-			}
-			if msg == "" {
-				msg = err.Error()
-			}
+			msg = failureReason(logPath, err, failed, failedTotal)
 		}
 		if corrupt > 0 {
 			msg += fmt.Sprintf("；检测到 %d 处损坏数据", corrupt)
@@ -435,9 +445,7 @@ func (a *app) runTask(t Task, cfg Config) {
 		if note != "" {
 			msg += "；" + note
 		}
-		if logPath != "" {
-			msg += "（日志：" + logPath + "）"
-		}
+		a.setLogPath(t.ID, logPath)
 		a.updateTask(t.ID, "失败", msg)
 		return
 	}
@@ -457,6 +465,22 @@ func (a *app) runTask(t Task, cfg Config) {
 	if note != "" {
 		notes = append(notes, note)
 	}
+	if cfg.MergeToMP4 {
+		final := recentMP4(saveName, started)
+		if final == "" {
+			a.setLogPath(t.ID, logPath)
+			a.updateTask(t.ID, "失败", "没有生成输出文件")
+			return
+		}
+		if ffprobe := findFFprobe(); ffprobe != "" {
+			ok, verr := hasVideo(ffprobe, final)
+			if verr == nil && !ok {
+				a.setLogPath(t.ID, logPath)
+				a.failNoVideo(t.ID)
+				return
+			}
+		}
+	}
 	notes = a.repairIfNeeded(t, saveName, started, cfg, gen, notes)
 	if !a.currentRun(t.ID, gen) {
 		return
@@ -464,7 +488,7 @@ func (a *app) runTask(t Task, cfg Config) {
 	if a.stopReason(t.ID) != "" {
 		return
 	}
-	a.updateTask(t.ID, "完成", strings.Join(notes, "；"))
+	a.markDone(t.ID, strings.Join(notes, "；"))
 }
 
 func (a *app) killTasks() {

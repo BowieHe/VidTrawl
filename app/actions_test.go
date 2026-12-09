@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,6 +29,35 @@ func waitStatus(t *testing.T, a *app, id, want string) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("task %s did not reach %q (last %q)", id, want, last)
+}
+
+func TestConcurrencyQueue(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "engine.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VIDTRAWL_N_M3U8DL_RE", script)
+	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", t.TempDir())
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
+
+	a := newApp()
+	for i := 1; i <= 4; i++ {
+		a.addTask(downloadRequest{
+			URL:   fmt.Sprintf("https://example.com/%d.m3u8", i),
+			Title: fmt.Sprintf("Queue %d", i),
+		})
+	}
+	waitStatus(t, a, "t1", "下载中…")
+	waitStatus(t, a, "t2", "下载中…")
+	waitStatus(t, a, "t3", "等待中")
+	waitStatus(t, a, "t4", "等待中")
+
+	a.cancelTask("t1")
+	a.cancelTask("t2")
+	a.cancelTask("t3")
+	a.cancelTask("t4")
+	a.killTasks()
 }
 
 func TestPauseRetryCancel(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // Config is the persisted user settings of VidTrawl.
@@ -18,6 +19,10 @@ type Config struct {
 	// AllowMissingSegments lets a track finish when some segments never
 	// downloaded, instead of failing the whole task.
 	AllowMissingSegments bool `json:"allow_missing_segments"`
+	// DownloadDir is where finished files go; "~/Downloads" by default.
+	DownloadDir string `json:"download_dir"`
+	// MaxConcurrent is the number of downloads allowed to run at once.
+	MaxConcurrent int `json:"max_concurrent"`
 }
 
 func defaultConfig() Config {
@@ -25,7 +30,38 @@ func defaultConfig() Config {
 		MergeToMP4:           true,
 		RepairAVSync:         true,
 		AllowMissingSegments: false,
+		DownloadDir:          "~/Downloads",
+		MaxConcurrent:        2,
 	}
+}
+
+var (
+	downloadDirMu    sync.RWMutex
+	downloadDirValue string
+)
+
+func setDownloadDir(d string) {
+	downloadDirMu.Lock()
+	downloadDirValue = strings.TrimSpace(d)
+	downloadDirMu.Unlock()
+}
+
+func downloadDirSetting() string {
+	downloadDirMu.RLock()
+	defer downloadDirMu.RUnlock()
+	return downloadDirValue
+}
+
+func expandHome(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		home, _ := os.UserHomeDir()
+		if p == "~" {
+			return home
+		}
+		return filepath.Join(home, p[2:])
+	}
+	return p
 }
 
 // dataDir is where VidTrawl keeps files that are not downloads.

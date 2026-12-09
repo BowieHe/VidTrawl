@@ -18,6 +18,12 @@ func TestConfigDefaultsWhenMissing(t *testing.T) {
 	if cfg.AllowMissingSegments {
 		t.Fatal("allow missing segments should default to false")
 	}
+	if cfg.DownloadDir != "~/Downloads" {
+		t.Fatalf("download dir default = %q", cfg.DownloadDir)
+	}
+	if cfg.MaxConcurrent != 2 {
+		t.Fatalf("max concurrent default = %d", cfg.MaxConcurrent)
+	}
 }
 
 func TestConfigRoundTrip(t *testing.T) {
@@ -27,6 +33,8 @@ func TestConfigRoundTrip(t *testing.T) {
 		MergeToMP4:           false,
 		RepairAVSync:         false,
 		AllowMissingSegments: true,
+		DownloadDir:          "/tmp/vidtrawl-dl",
+		MaxConcurrent:        3,
 	}); err != nil {
 		t.Fatalf("save: %v", err)
 	}
@@ -36,6 +44,12 @@ func TestConfigRoundTrip(t *testing.T) {
 	got := loadConfig()
 	if got.MergeToMP4 || got.RepairAVSync || !got.AllowMissingSegments {
 		t.Fatalf("saved settings not loaded: %+v", got)
+	}
+	if got.DownloadDir != "/tmp/vidtrawl-dl" {
+		t.Fatalf("download dir not loaded: %q", got.DownloadDir)
+	}
+	if got.MaxConcurrent != 3 {
+		t.Fatalf("max concurrent not loaded: %d", got.MaxConcurrent)
 	}
 }
 
@@ -48,5 +62,11 @@ func TestConfigMalformedFallsBack(t *testing.T) {
 	got := loadConfig()
 	if !got.MergeToMP4 || !got.RepairAVSync || got.AllowMissingSegments {
 		t.Fatalf("malformed config should fall back to defaults: %+v", got)
+	}
+	if got.DownloadDir != "~/Downloads" {
+		t.Fatalf("download dir default = %q", got.DownloadDir)
+	}
+	if got.MaxConcurrent != 2 {
+		t.Fatalf("max concurrent default = %d", got.MaxConcurrent)
 	}
 }

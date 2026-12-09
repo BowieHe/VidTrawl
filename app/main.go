@@ -86,8 +86,8 @@ func (a *app) view() {
 				ui.Column().Style(icon).Children(func() {
 					ui.Text("▶").Style(muted, s.FontSize(9))
 				})
-				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-					ui.Text(t.Title).Style(s.FontWeight(s.Bold), s.FontSize(12), s.MaxLines(1))
+				ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.MinWidth(0)).Children(func() {
+					ui.Text(t.Title).Style(s.FontWeight(s.Bold), s.FontSize(12), s.SingleLine(true))
 					ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 						ui.ProgressBar(barValue(t)).Style(
 							s.Grow(1), s.Height(5), s.TextColor(s.Hex("#f28b25")),
@@ -96,10 +96,10 @@ func (a *app) view() {
 							ui.Textf("%d%%", int(t.Progress*100+0.5)).Style(muted, s.FontSize(9))
 						}
 					})
-					ui.Text(statusLine(t)).Style(statusColor(t.Status), s.FontSize(10), s.MaxLines(1))
+					ui.Text(statusLine(t)).Style(statusColor(t.Status), s.FontSize(10), s.SingleLine(true))
 					detail := taskDetail(t)
 					ui.Show(detail != "", func() {
-						ui.Text(detail).Style(muted, s.FontSize(10), s.MaxLines(1))
+						ui.Text(detail).Style(muted, s.FontSize(10), s.SingleLine(true))
 					})
 				})
 				ui.Row().Style(s.Gap(4), s.NoShrink(true)).Children(func() {
@@ -111,6 +111,7 @@ func (a *app) view() {
 						ui.Button("继续").Style(small).OnClick(func() { a.retryTask(t.ID) })
 						ui.Button("取消").Style(small).OnClick(func() { a.cancelTask(t.ID) })
 					case t.Status == "失败" || t.Status == "已取消":
+						ui.Button("复制链接").Style(small).OnClick(func() { a.copyLink(t) })
 						ui.Button("重试").Style(small).OnClick(func() { a.retryTask(t.ID) })
 					}
 				})
@@ -125,7 +126,32 @@ func (a *app) view() {
 				MergeToMP4:           a.mergeMP4.Get(),
 				RepairAVSync:         a.repairAVSync.Get(),
 				AllowMissingSegments: a.allowMissing.Get(),
+				DownloadDir:          a.downloadDir.Get(),
+				MaxConcurrent:        int(a.maxConcurrent.Get() + 0.5),
 			})
+		})
+
+		ui.Dialog(a.confirmOpen, func(ui.Element) {
+			ui.Column().Style(s.Width(320), s.Gap(10)).Children(func() {
+				ui.Text("文件已存在").Style(s.FontSize(15), s.FontWeight(s.Bold))
+				ui.Text(a.confirmName).Style(s.FontSize(12), s.MaxLines(2))
+				ui.Text(a.confirmInfo).Style(muted, s.FontSize(10), s.MaxLines(2))
+				ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Button("取消").OnClick(func() { a.resolveConfirm(false, true) })
+					ui.Button("改名保存").OnClick(func() { a.resolveConfirm(false, false) })
+					ui.PrimaryButton("覆盖").OnClick(func() { a.resolveConfirm(true, false) })
+				})
+			})
+		})
+		ui.Watch(a.confirmOpen.Get, func(open, prev bool) {
+			if prev && !open {
+				if a.confirmHandled {
+					a.confirmHandled = false
+				} else {
+					a.dismissConfirm()
+				}
+				a.nextConfirm()
+			}
 		})
 	})
 }
@@ -146,7 +172,37 @@ func (a *app) settingsView() {
 		settingRow("下载后合并为 MP4", "关闭后保留引擎原始分轨文件", a.mergeMP4)
 		settingRow("自动修复缺失片段", "检测到视频缺失时重复最后一帧；会重新编码视频", a.repairAVSync)
 		settingRow("允许缺失分片继续下载", "跳过重试耗尽的分片；成片可能卡顿或花屏", a.allowMissing)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			ui.Text("下载目录").Style(s.FontSize(12))
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				ui.TextInput(a.downloadDir).Style(s.Width(s.Fill), s.Height(28), s.FontSize(11))
+				ui.Button("浏览…").Style(s.Height(24), s.FontSize(10)).OnClick(func() { a.browseDownloadDir() })
+			})
+		})
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Text("同时下载数").Style(s.FontSize(12))
+				ui.Text(func() string { return fmt.Sprintf("%.0f", a.maxConcurrent.Get()) }).Style(muted, s.FontSize(10))
+			})
+			ui.StepSlider(a.maxConcurrent, 1, 5, 1).Style(s.Width(s.Fill))
+		})
 	})
+}
+
+func (a *app) browseDownloadDir() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:    a.settingsWin,
+			Title:     "选择下载目录",
+			Directory: true,
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		if a.ctx != nil {
+			a.ctx.Post(func() { a.downloadDir.Set(paths[0]) })
+		}
+	}()
 }
 
 func (a *app) showSettings() {
@@ -185,7 +241,7 @@ func barValue(t Task) float64 {
 		return t.Progress
 	}
 	switch t.Status {
-	case "等待中", "完成", "失败", "已取消":
+	case "等待中", "等待确认", "完成", "失败", "已取消":
 		return 0
 	default:
 		return -1
@@ -222,7 +278,7 @@ func taskDetail(t Task) string {
 	if t.Detail != "" {
 		parts = append(parts, t.Detail)
 	}
-	return strings.Join(parts, " · ")
+	return oneLine(strings.Join(parts, " · "), 120)
 }
 
 func statusColor(status string) s.Attr {
@@ -278,12 +334,12 @@ func main() {
 		a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "VidTrawl 设置",
 			Width:          380,
-			Height:         180,
+			Height:         280,
 			UseContentSize: true,
 			MinWidth:       340,
-			MinHeight:      160,
+			MinHeight:      240,
 			Hidden:         true,
-			StateKey:       "settings-v2",
+			StateKey:       "settings-v4",
 			Content:        ui.View(a.settingsView),
 		})
 		a.settingsWin.OnClose(func(e *mygo.CloseEvent) {

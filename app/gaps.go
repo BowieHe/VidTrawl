@@ -48,6 +48,23 @@ func findFFprobe() string {
 	return ""
 }
 
+// hasVideo reports whether the file has a video stream.
+func hasVideo(ffprobe, path string) (bool, error) {
+	cmd := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "stream=codec_type", "-of", "csv=p=0", path)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return false, fmt.Errorf("ffprobe: %s", msg)
+	}
+	return strings.TrimSpace(string(out)) != "", nil
+}
+
 // probeGaps reads the video packet durations and returns the long ones:
 // a missing segment shows up as a frame held for its whole duration.
 func probeGaps(ffprobe, path string) ([]videoGap, error) {
