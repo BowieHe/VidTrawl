@@ -11,23 +11,23 @@ import (
 )
 
 var (
-	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14), s.Gap(10))
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.Gap(8))
 	muted = s.TextColor(s.Palette.TextMuted)
-	row   = s.Of(s.Width(s.Fill), s.Padding(8), s.Gap(10))
+	row   = s.Of(s.Width(s.Fill), s.Padding(6), s.Gap(8))
 	icon  = s.Of(
-		s.Width(36), s.Height(36), s.Radius(9),
+		s.Width(28), s.Height(28), s.Radius(7),
 		s.Background(s.Palette.Border),
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 	)
 )
 
 const (
-	mainWidth       = 520
-	mainRowHeight   = 80
+	mainWidth       = 400
+	mainRowHeight   = 64
 	mainVisibleRows = 5
-	mainHeader      = 70
-	mainNotice      = 23
-	mainMinHeight   = 180
+	mainHeader      = 54
+	mainNotice      = 20
+	mainMinHeight   = 100
 )
 
 // mainContentHeight fits up to mainVisibleRows rows; more rows scroll.
@@ -36,9 +36,6 @@ func mainContentHeight(n int) int {
 		n = mainVisibleRows
 	}
 	h := mainHeader + n*mainRowHeight
-	if n == 0 {
-		h = 120
-	}
 	if h < mainMinHeight {
 		h = mainMinHeight
 	}
@@ -65,43 +62,43 @@ func (a *app) view() {
 	a.apiOnce.Do(a.startAPI)
 
 	ui.Column().Style(page).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 			ui.TextInput(a.draft).
 				Placeholder("粘贴 m3u8 链接").
 				OnSubmit(func() { a.addFromDraft() }).
-				Style(s.Width(s.Fill)).
+				Style(s.Width(s.Fill), s.Height(26), s.FontSize(12)).
 				AutoFocus()
-			ui.PrimaryButton("下载").OnClick(func() { a.addFromDraft() })
-			ui.Button("设置").OnClick(func() { a.showSettings() })
+			ui.PrimaryButton("下载").Style(s.Height(26), s.FontSize(12)).OnClick(func() { a.addFromDraft() })
+			ui.Button("设置").Style(s.Height(26), s.FontSize(12)).OnClick(func() { a.showSettings() })
 		})
 
 		ui.Show(func() bool { return a.notice.Get() != "" }, func() {
-			ui.Text(a.notice).Style(muted, s.FontSize(11), s.MaxLines(1))
+			ui.Text(a.notice).Style(muted, s.FontSize(10), s.MaxLines(1))
 		})
 
 		ui.Show(func() bool { return len(a.tasks.Get()) == 0 }, func() {
-			ui.Text("粘贴 m3u8 链接，点击下载。").Style(muted, s.FontSize(12))
+			ui.Text("粘贴 m3u8 链接，点击下载。").Style(muted, s.FontSize(11))
 		})
 
 		ui.List(a.tasks, func(t Task) string { return t.ID }, func(t Task, _ ui.ListRow) {
 			ui.Row().Style(row).Children(func() {
 				ui.Column().Style(icon).Children(func() {
-					ui.Text("▶").Style(muted, s.FontSize(12))
+					ui.Text("▶").Style(muted, s.FontSize(9))
 				})
-				ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
-					ui.Text(t.Title).Style(s.FontWeight(s.Bold), s.FontSize(13), s.MaxLines(1))
-					ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+					ui.Text(t.Title).Style(s.FontWeight(s.Bold), s.FontSize(12), s.MaxLines(1))
+					ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 						ui.ProgressBar(barValue(t)).Style(
-							s.Grow(1), s.Height(6), s.TextColor(s.Hex("#f28b25")),
+							s.Grow(1), s.Height(5), s.TextColor(s.Hex("#f28b25")),
 						)
 						if t.Progress > 0 {
-							ui.Textf("%d%%", int(t.Progress*100+0.5)).Style(muted, s.FontSize(10))
+							ui.Textf("%d%%", int(t.Progress*100+0.5)).Style(muted, s.FontSize(9))
 						}
 					})
-					ui.Text(statusLine(t)).Style(statusColor(t.Status), s.FontSize(11), s.MaxLines(1))
+					ui.Text(statusLine(t)).Style(statusColor(t.Status), s.FontSize(10), s.MaxLines(1))
 					detail := taskDetail(t)
 					ui.Show(detail != "", func() {
-						ui.Text(detail).Style(muted, s.FontSize(11), s.MaxLines(1))
+						ui.Text(detail).Style(muted, s.FontSize(10), s.MaxLines(1))
 					})
 				})
 			})
@@ -121,18 +118,18 @@ func (a *app) view() {
 }
 
 func settingRow(label, desc string, on *ui.Signal[bool]) {
-	ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-			ui.Text(label).Style(s.FontSize(13))
-			ui.Text(desc).Style(muted, s.FontSize(11), s.MaxLines(2))
+	ui.Row().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(1)).Children(func() {
+			ui.Text(label).Style(s.FontSize(12))
+			ui.Text(desc).Style(muted, s.FontSize(10), s.MaxLines(2))
 		})
 		ui.Switch(on, "")
 	})
 }
 
 func (a *app) settingsView() {
-	ui.Column().Style(s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(16))).Children(func() {
-		ui.Text("设置").Style(s.FontSize(18), s.FontWeight(s.Bold))
+	ui.Column().Style(s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(10))).Children(func() {
+		ui.Text("设置").Style(s.FontSize(16), s.FontWeight(s.Bold))
 		settingRow("下载后合并为 MP4", "关闭后保留引擎原始分轨文件", a.mergeMP4)
 		settingRow("自动修复缺失片段", "检测到视频缺失时重复最后一帧；会重新编码视频", a.repairAVSync)
 		settingRow("允许缺失分片继续下载", "跳过重试耗尽的分片；成片可能卡顿或花屏", a.allowMissing)
@@ -203,7 +200,11 @@ func taskDetail(t Task) string {
 		parts = append(parts, fmt.Sprintf("%d/%d", t.SegDone, t.SegTotal))
 	}
 	if t.BytesTotal > 0 {
-		parts = append(parts, formatBytes(t.BytesDone)+" / "+formatBytes(t.BytesTotal))
+		if t.BytesDone > 0 {
+			parts = append(parts, formatBytes(t.BytesDone)+" / "+formatBytes(t.BytesTotal))
+		} else {
+			parts = append(parts, formatBytes(t.BytesTotal))
+		}
 	}
 	if t.Detail != "" {
 		parts = append(parts, t.Detail)
@@ -258,11 +259,11 @@ func main() {
 
 		a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "VidTrawl 设置",
-			Width:          420,
-			Height:         300,
+			Width:          380,
+			Height:         210,
 			UseContentSize: true,
-			MinWidth:       360,
-			MinHeight:      240,
+			MinWidth:       340,
+			MinHeight:      180,
 			Hidden:         true,
 			StateKey:       "settings",
 			Content:        ui.View(a.settingsView),

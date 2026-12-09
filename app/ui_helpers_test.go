@@ -42,6 +42,23 @@ func TestStatusLine(t *testing.T) {
 	}
 }
 
+func TestMainContentHeight(t *testing.T) {
+	cases := []struct {
+		n    int
+		want int
+	}{
+		{0, 100},
+		{1, 118},
+		{5, 374},
+		{6, 374},
+	}
+	for _, c := range cases {
+		if got := mainContentHeight(c.n); got != c.want {
+			t.Errorf("mainContentHeight(%d) = %d, want %d", c.n, got, c.want)
+		}
+	}
+}
+
 func TestTaskDetail(t *testing.T) {
 	got := taskDetail(Task{SegDone: 1, SegTotal: 4, BytesDone: 100, BytesTotal: 200, Detail: "x"})
 	want := "1/4 · 100 B / 200 B · x"
