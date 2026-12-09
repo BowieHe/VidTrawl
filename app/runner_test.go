@@ -37,7 +37,7 @@ func TestBuildArgsUsesSaveName(t *testing.T) {
 	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", t.TempDir())
 	task := Task{ID: "t1", Title: "Demo", URL: "https://example.com/a.m3u8"}
 
-	args := buildArgs(task, "Demo_t1", "/opt/homebrew/bin/ffmpeg", true)
+	args := buildArgs(task, "Demo_t1", "/opt/homebrew/bin/ffmpeg", Config{MergeToMP4: true})
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "--save-name Demo_t1") {
 		t.Fatalf("missing save name: %s", joined)
@@ -50,12 +50,27 @@ func TestBuildArgsUsesSaveName(t *testing.T) {
 	}
 }
 
+func TestBuildArgsAllowsMissing(t *testing.T) {
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
+	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", t.TempDir())
+	task := Task{ID: "t1", URL: "https://example.com/a.m3u8"}
+
+	on := strings.Join(buildArgs(task, "a_t1", "", Config{AllowMissingSegments: true}), " ")
+	if !strings.Contains(on, "--check-segments-count false") {
+		t.Fatalf("missing allow-missing option: %s", on)
+	}
+	off := strings.Join(buildArgs(task, "a_t1", "", Config{}), " ")
+	if strings.Contains(off, "--check-segments-count") {
+		t.Fatalf("allow-missing should be off: %s", off)
+	}
+}
+
 func TestBuildArgsWithoutMerge(t *testing.T) {
 	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
 	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", t.TempDir())
 	task := Task{ID: "t1", URL: "https://example.com/a.m3u8"}
 
-	joined := strings.Join(buildArgs(task, "a_t1", "", false), " ")
+	joined := strings.Join(buildArgs(task, "a_t1", "", Config{}), " ")
 	if strings.Contains(joined, "--mux-after-done") {
 		t.Fatalf("mux should be off: %s", joined)
 	}

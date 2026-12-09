@@ -113,12 +113,6 @@ func (a *app) setNotice(text string) {
 	}
 }
 
-func (a *app) mergeSetting() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.mergeMP4Value
-}
-
 // applySettings copies the UI switches to the values download goroutines
 // read, and persists them.
 func (a *app) applySettings(cfg Config) {
@@ -178,7 +172,7 @@ func (a *app) addTask(req downloadRequest) (Task, bool) {
 	a.mu.Unlock()
 
 	a.postTasks()
-	go a.runTask(t, a.mergeSetting())
+	go a.runTask(t, a.settings())
 	return t, true
 }
 

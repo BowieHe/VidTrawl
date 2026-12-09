@@ -168,7 +168,7 @@ func renameMuxOutput(saveName string) {
 	_ = os.Rename(src, freeOutputPath(saveName))
 }
 
-func buildArgs(t Task, saveName, ffmpeg string, mergeMP4 bool) []string {
+func buildArgs(t Task, saveName, ffmpeg string, cfg Config) []string {
 	args := []string{
 		t.URL,
 		"--save-dir", downloadsDir(),
@@ -179,8 +179,11 @@ func buildArgs(t Task, saveName, ffmpeg string, mergeMP4 bool) []string {
 		"--download-retry-count", "20",
 		"--use-system-proxy",
 	}
-	if mergeMP4 {
+	if cfg.MergeToMP4 {
 		args = append(args, "--mux-after-done", "format=mp4")
+	}
+	if cfg.AllowMissingSegments {
+		args = append(args, "--check-segments-count", "false")
 	}
 	if ffmpeg != "" {
 		args = append(args, "--ffmpeg-binary-path", ffmpeg)
@@ -290,7 +293,7 @@ func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok,
 	return true, true, ""
 }
 
-func (a *app) runTask(t Task, mergeMP4 bool) {
+func (a *app) runTask(t Task, cfg Config) {
 	engine := findEngine()
 	if engine == "" {
 		a.updateTask(t.ID, "失败", "未找到 N_m3u8DL-RE（放到 app/bin 或安装到 PATH）")
@@ -299,7 +302,7 @@ func (a *app) runTask(t Task, mergeMP4 bool) {
 
 	ffmpeg := findFFmpeg()
 	saveName := safeSaveName(t.Title, t.ID)
-	args := buildArgs(t, saveName, ffmpeg, mergeMP4)
+	args := buildArgs(t, saveName, ffmpeg, cfg)
 
 	cmd := exec.Command(engine, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -341,7 +344,7 @@ func (a *app) runTask(t Task, mergeMP4 bool) {
 
 	note := ""
 	converted, didWork := false, false
-	if mergeMP4 && len(leftovers) > 0 {
+	if cfg.MergeToMP4 && len(leftovers) > 0 {
 		converted, didWork, note = a.finalize(t, saveName, ffmpeg, leftovers)
 	}
 	failed, failedTotal, corrupt := a.taskCounts(t.ID)
@@ -390,6 +393,9 @@ func (a *app) runTask(t Task, mergeMP4 bool) {
 	var notes []string
 	if converted && didWork {
 		notes = append(notes, "已合并分轨为 MP4")
+	}
+	if failed > 0 {
+		notes = append(notes, fmt.Sprintf("已跳过 %d 个缺失分片", failed))
 	}
 	if corrupt > 0 {
 		notes = append(notes, fmt.Sprintf("检测到 %d 处损坏数据，画面可能卡顿/花屏", corrupt))
