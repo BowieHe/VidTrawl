@@ -47,7 +47,7 @@ func TestMainContentHeight(t *testing.T) {
 		n    int
 		want int
 	}{
-		{0, 100},
+		{0, 76},
 		{1, 118},
 		{5, 374},
 		{6, 374},

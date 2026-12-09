@@ -28,7 +28,7 @@ const (
 	mainVisibleRows = 5
 	mainHeader      = 54
 	mainNotice      = 20
-	mainMinHeight   = 100
+	mainMinHeight   = 76
 )
 
 // mainContentHeight fits up to mainVisibleRows rows; more rows scroll.
