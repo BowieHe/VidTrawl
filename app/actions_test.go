@@ -1,0 +1,64 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func waitStatus(t *testing.T, a *app, id, want string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	last := ""
+	for time.Now().Before(deadline) {
+		a.mu.Lock()
+		got := ""
+		for _, task := range a.list {
+			if task.ID == id {
+				got = task.Status
+				break
+			}
+		}
+		a.mu.Unlock()
+		last = got
+		if got == want {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("task %s did not reach %q (last %q)", id, want, last)
+}
+
+func TestPauseRetryCancel(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "engine.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VIDTRAWL_N_M3U8DL_RE", script)
+	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", t.TempDir())
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
+
+	a := newApp()
+	if _, added := a.addTask(downloadRequest{URL: "https://example.com/a.m3u8", Title: "Fake"}); !added {
+		t.Fatal("task not added")
+	}
+	waitStatus(t, a, "t1", "下载中…")
+
+	a.pauseTask("t1")
+	waitStatus(t, a, "t1", "已暂停")
+	if got := a.stopReason("t1"); got != "paused" {
+		t.Fatalf("stop reason = %q", got)
+	}
+
+	a.retryTask("t1")
+	waitStatus(t, a, "t1", "下载中…")
+
+	a.cancelTask("t1")
+	waitStatus(t, a, "t1", "已取消")
+	if got := a.stopReason("t1"); got != "canceled" {
+		t.Fatalf("stop reason = %q", got)
+	}
+	a.killTasks()
+}

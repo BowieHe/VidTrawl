@@ -90,7 +90,7 @@ func TestRepairIfNeededSwitch(t *testing.T) {
 	since := time.Now().Add(-time.Minute)
 	notes := a.repairIfNeeded(Task{ID: "t1"}, "Local_t1", since, Config{
 		MergeToMP4: true, RepairAVSync: false,
-	}, nil)
+	}, 0, nil)
 	if len(notes) == 0 || !strings.Contains(notes[0], "检测到 1 处缺失") {
 		t.Fatalf("repair-off notes = %v", notes)
 	}
@@ -100,7 +100,7 @@ func TestRepairIfNeededSwitch(t *testing.T) {
 
 	notes = a.repairIfNeeded(Task{ID: "t1"}, "Local_t1", since, Config{
 		MergeToMP4: true, RepairAVSync: true,
-	}, nil)
+	}, 0, nil)
 	if len(notes) == 0 || !strings.Contains(notes[len(notes)-1], "已修复 1 处缺失") {
 		t.Fatalf("repair-on notes = %v", notes)
 	}

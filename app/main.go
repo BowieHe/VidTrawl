@@ -13,7 +13,8 @@ import (
 var (
 	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.Gap(8))
 	muted = s.TextColor(s.Palette.TextMuted)
-	row   = s.Of(s.Width(s.Fill), s.Padding(6), s.Gap(8))
+	row   = s.Of(s.Width(s.Fill), s.Padding(6), s.Gap(8), s.Align(s.Center))
+	small = s.Of(s.Height(22), s.FontSize(10))
 	icon  = s.Of(
 		s.Width(28), s.Height(28), s.Radius(7),
 		s.Background(s.Palette.Border),
@@ -100,6 +101,18 @@ func (a *app) view() {
 					ui.Show(detail != "", func() {
 						ui.Text(detail).Style(muted, s.FontSize(10), s.MaxLines(1))
 					})
+				})
+				ui.Row().Style(s.Gap(4), s.NoShrink(true)).Children(func() {
+					switch {
+					case runningStatus(t.Status):
+						ui.Button("暂停").Style(small).OnClick(func() { a.pauseTask(t.ID) })
+						ui.Button("取消").Style(small).OnClick(func() { a.cancelTask(t.ID) })
+					case t.Status == "已暂停":
+						ui.Button("继续").Style(small).OnClick(func() { a.retryTask(t.ID) })
+						ui.Button("取消").Style(small).OnClick(func() { a.cancelTask(t.ID) })
+					case t.Status == "失败" || t.Status == "已取消":
+						ui.Button("重试").Style(small).OnClick(func() { a.retryTask(t.ID) })
+					}
 				})
 			})
 		}).RowHeight(mainRowHeight).Overscan(4).Style(s.Grow(1))

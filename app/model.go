@@ -52,6 +52,8 @@ type app struct {
 	mu                sync.Mutex
 	list              []Task
 	cmds              map[string]*exec.Cmd
+	stopped           map[string]string
+	runs              map[string]int
 	mergeMP4Value     bool
 	repairAVSyncValue bool
 	allowMissingValue bool
@@ -76,6 +78,8 @@ func newApp() *app {
 		repairAVSyncValue: cfg.RepairAVSync,
 		allowMissingValue: cfg.AllowMissingSegments,
 		cmds:              map[string]*exec.Cmd{},
+		stopped:           map[string]string{},
+		runs:              map[string]int{},
 	}
 }
 
@@ -211,7 +215,7 @@ func (a *app) updateProgress(id string, p progressUpdate) {
 		a.list[i].FailedTotal = p.FailedTotal
 		a.list[i].CorruptPackets = p.CorruptPackets
 		switch a.list[i].Status {
-		case "完成", "失败", "已取消":
+		case "完成", "失败", "已取消", "已暂停":
 		default:
 			if p.Phase != "" {
 				a.list[i].Status = p.Phase

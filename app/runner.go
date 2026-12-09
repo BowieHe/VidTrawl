@@ -294,6 +294,10 @@ func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok,
 }
 
 func (a *app) runTask(t Task, cfg Config) {
+	gen := a.beginRun(t.ID)
+	if a.stopReason(t.ID) != "" {
+		return
+	}
 	engine := findEngine()
 	if engine == "" {
 		a.updateTask(t.ID, "失败", "未找到 N_m3u8DL-RE（放到 app/bin 或安装到 PATH）")
@@ -309,7 +313,9 @@ func (a *app) runTask(t Task, cfg Config) {
 	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+":/opt/homebrew/bin:/usr/local/bin")
 	var stderr bytes.Buffer
 	progress := newProgressWriter(func(p progressUpdate) {
-		a.updateProgress(t.ID, p)
+		if a.currentRun(t.ID, gen) {
+			a.updateProgress(t.ID, p)
+		}
 	})
 	logFile, logPath := openTaskLog(t.ID)
 	if logFile != nil {
@@ -326,13 +332,21 @@ func (a *app) runTask(t Task, cfg Config) {
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
-		delete(a.cmds, t.ID)
+		if a.cmds[t.ID] == cmd {
+			delete(a.cmds, t.ID)
+		}
 		a.mu.Unlock()
 	}()
 
 	started := time.Now()
 	a.updateTask(t.ID, "下载中…", "")
 	err := cmd.Run()
+	if !a.currentRun(t.ID, gen) {
+		return
+	}
+	if a.stopReason(t.ID) != "" {
+		return
+	}
 	// Find the tracks before renaming the muxed file, so the muxed output
 	// is not mistaken for a leftover.
 	leftovers := leftoverMedia(saveName, started)
@@ -400,7 +414,13 @@ func (a *app) runTask(t Task, cfg Config) {
 	if note != "" {
 		notes = append(notes, note)
 	}
-	notes = a.repairIfNeeded(t, saveName, started, cfg, notes)
+	notes = a.repairIfNeeded(t, saveName, started, cfg, gen, notes)
+	if !a.currentRun(t.ID, gen) {
+		return
+	}
+	if a.stopReason(t.ID) != "" {
+		return
+	}
 	a.updateTask(t.ID, "完成", strings.Join(notes, "；"))
 }
 

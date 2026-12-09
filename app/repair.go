@@ -229,6 +229,9 @@ func (a *app) updateRepair(id string, frac float64, speed string) {
 	a.mu.Lock()
 	for i := range a.list {
 		if a.list[i].ID == id {
+			if a.stopped[id] != "" {
+				break
+			}
 			a.list[i].Status = "修复中…"
 			a.list[i].Progress = frac
 			a.list[i].SpeedBPS = 0
@@ -256,7 +259,10 @@ func (a *app) markRepaired(id string) {
 
 // repairIfNeeded detects video gaps and, when the switch is on, fills them
 // with repeated frames. It returns the task detail notes.
-func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Config, notes []string) []string {
+func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Config, gen int, notes []string) []string {
+	if !a.currentRun(t.ID, gen) {
+		return notes
+	}
 	if !cfg.MergeToMP4 {
 		return notes
 	}
@@ -279,6 +285,9 @@ func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Con
 	if len(gaps) == 0 {
 		return notes
 	}
+	if !a.currentRun(t.ID, gen) {
+		return notes
+	}
 	a.setGaps(t.ID, gaps)
 	if !cfg.RepairAVSync {
 		notes = append(notes, fmt.Sprintf("检测到 %d 处缺失（%s），画面会定格", len(gaps), formatGapSummary(gaps)))
@@ -295,14 +304,29 @@ func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Con
 		return notes
 	}
 	a.updateTask(t.ID, "修复中…", fmt.Sprintf("检测到 %d 处缺失（%s），正在补帧…", len(gaps), formatGapSummary(gaps)))
+	var repairCmd *exec.Cmd
 	onStart := func(c *exec.Cmd) {
+		repairCmd = c
 		a.mu.Lock()
 		a.cmds[t.ID] = c
 		a.mu.Unlock()
 	}
 	out, err := repairVideo(ffmpeg, final, info, onStart, func(frac float64, speed string) {
-		a.updateRepair(t.ID, frac, speed)
+		if a.currentRun(t.ID, gen) {
+			a.updateRepair(t.ID, frac, speed)
+		}
 	})
+	a.mu.Lock()
+	if repairCmd != nil && a.cmds[t.ID] == repairCmd {
+		delete(a.cmds, t.ID)
+	}
+	a.mu.Unlock()
+	if !a.currentRun(t.ID, gen) {
+		if out != "" {
+			_ = os.Remove(out)
+		}
+		return notes
+	}
 	if err != nil {
 		a.updateRepair(t.ID, 1, "")
 		notes = append(notes, "补帧失败："+err.Error()+"（保留原文件）")
