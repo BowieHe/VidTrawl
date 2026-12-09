@@ -104,7 +104,7 @@ func TestFinalizeCombinesLeftoverTracks(t *testing.T) {
 	os.Remove(src)
 
 	a := newApp()
-	ok, note := a.finalize(Task{ID: "t1"}, "Local_t1", ffmpeg, []string{video, audio})
+	ok, _, note := a.finalize(Task{ID: "t1"}, "Local_t1", ffmpeg, []string{video, audio})
 	if !ok {
 		t.Fatalf("finalize failed: %s", note)
 	}

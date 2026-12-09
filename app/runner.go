@@ -262,30 +262,32 @@ func muxMedia(ffmpeg string, inputs []string, out string) string {
 }
 
 // finalize turns this task's leftover tracks into a single MP4. It reports
-// whether the result is a finished MP4, and a note for the task detail.
-func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (bool, string) {
+// whether the result is a finished MP4, whether it did any work, and a note
+// for the task detail.
+func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok, did bool, note string) {
 	dir := downloadsDir()
 	final := filepath.Join(dir, saveName+".mp4")
 	if len(leftovers) == 1 && strings.EqualFold(filepath.Ext(leftovers[0]), ".mp4") {
 		if leftovers[0] == final {
-			return true, ""
+			// The engine already produced the final file; leave it alone.
+			return true, false, ""
 		}
 		if err := os.Rename(leftovers[0], freeOutputPath(saveName)); err != nil {
-			return false, err.Error()
+			return false, false, err.Error()
 		}
-		return true, ""
+		return true, true, ""
 	}
 	if ffmpeg == "" {
-		return false, "未找到 ffmpeg，已保留分轨文件"
+		return false, false, "未找到 ffmpeg，已保留分轨文件"
 	}
 	a.updateTask(t.ID, "转换中…", "")
 	if msg := muxMedia(ffmpeg, leftovers, freeOutputPath(saveName)); msg != "" {
-		return false, msg
+		return false, false, msg
 	}
 	for _, f := range leftovers {
 		_ = os.Remove(f)
 	}
-	return true, ""
+	return true, true, ""
 }
 
 func (a *app) runTask(t Task, mergeMP4 bool) {
@@ -338,25 +340,46 @@ func (a *app) runTask(t Task, mergeMP4 bool) {
 	}
 
 	note := ""
-	converted := false
+	converted, didWork := false, false
 	if mergeMP4 && len(leftovers) > 0 {
-		converted, note = a.finalize(t, saveName, ffmpeg, leftovers)
+		converted, didWork, note = a.finalize(t, saveName, ffmpeg, leftovers)
 	}
+	failed, failedTotal, corrupt := a.taskCounts(t.ID)
 
 	if err != nil {
-		if converted {
-			a.updateTask(t.ID, "完成", "已合并分轨为 MP4（引擎混流失败后兜底）")
+		if converted && didWork {
+			msg := "已合并分轨为 MP4（引擎混流失败后兜底）"
+			if corrupt > 0 {
+				msg += fmt.Sprintf("；检测到 %d 处损坏数据", corrupt)
+			}
+			a.updateTask(t.ID, "完成", msg)
 			return
 		}
-		msg := tailFile(logPath, 400)
-		if msg == "" {
-			msg = strings.TrimSpace(stderr.String())
-			if len(msg) > 400 {
-				msg = msg[len(msg)-400:]
+		msg := ""
+		if failed > 0 {
+			if failedTotal > 0 {
+				msg = fmt.Sprintf("%d 个分片下载失败（共 %d 个）", failed, failedTotal)
+			} else {
+				msg = fmt.Sprintf("%d 个分片下载失败", failed)
 			}
 		}
 		if msg == "" {
-			msg = err.Error()
+			msg = tailFile(logPath, 400)
+			if msg == "" {
+				msg = strings.TrimSpace(stderr.String())
+				if len(msg) > 400 {
+					msg = msg[len(msg)-400:]
+				}
+			}
+			if msg == "" {
+				msg = err.Error()
+			}
+		}
+		if corrupt > 0 {
+			msg += fmt.Sprintf("；检测到 %d 处损坏数据", corrupt)
+		}
+		if note != "" {
+			msg += "；" + note
 		}
 		if logPath != "" {
 			msg += "（日志：" + logPath + "）"
@@ -364,11 +387,17 @@ func (a *app) runTask(t Task, mergeMP4 bool) {
 		a.updateTask(t.ID, "失败", msg)
 		return
 	}
-	if converted {
-		a.updateTask(t.ID, "完成", "已合并分轨为 MP4")
-		return
+	var notes []string
+	if converted && didWork {
+		notes = append(notes, "已合并分轨为 MP4")
 	}
-	a.updateTask(t.ID, "完成", note)
+	if corrupt > 0 {
+		notes = append(notes, fmt.Sprintf("检测到 %d 处损坏数据，画面可能卡顿/花屏", corrupt))
+	}
+	if len(notes) == 0 && note != "" {
+		notes = append(notes, note)
+	}
+	a.updateTask(t.ID, "完成", strings.Join(notes, "；"))
 }
 
 func (a *app) killTasks() {

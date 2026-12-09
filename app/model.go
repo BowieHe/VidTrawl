@@ -26,6 +26,10 @@ type Task struct {
 	SpeedBPS   float64 `json:"speed_bps,omitempty"`
 	ETA        string  `json:"eta,omitempty"`
 
+	FailedSegments int `json:"failed_segments,omitempty"`
+	FailedTotal    int `json:"failed_total,omitempty"`
+	CorruptPackets int `json:"corrupt_packets,omitempty"`
+
 	Referer string `json:"-"`
 	Origin  string `json:"-"`
 	UA      string `json:"-"`
@@ -136,6 +140,17 @@ func (a *app) settings() Config {
 	}
 }
 
+func (a *app) taskCounts(id string) (failed, total, corrupt int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, t := range a.list {
+		if t.ID == id {
+			return t.FailedSegments, t.FailedTotal, t.CorruptPackets
+		}
+	}
+	return 0, 0, 0
+}
+
 func (a *app) addTask(req downloadRequest) (Task, bool) {
 	a.mu.Lock()
 	for _, t := range a.list {
@@ -194,6 +209,9 @@ func (a *app) updateProgress(id string, p progressUpdate) {
 		a.list[i].BytesTotal = p.BytesTotal
 		a.list[i].SpeedBPS = p.SpeedBPS
 		a.list[i].ETA = p.ETA
+		a.list[i].FailedSegments = p.FailedSegments
+		a.list[i].FailedTotal = p.FailedTotal
+		a.list[i].CorruptPackets = p.CorruptPackets
 		switch a.list[i].Status {
 		case "完成", "失败", "已取消":
 		default:

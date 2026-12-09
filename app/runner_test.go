@@ -138,6 +138,21 @@ func TestMuxMediaConvertsTS(t *testing.T) {
 	}
 }
 
+func TestFinalizeLeavesEngineOutput(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", dir)
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
+	p := filepath.Join(dir, "Demo_t1.mp4")
+	if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp()
+	ok, did, note := a.finalize(Task{ID: "t1"}, "Demo_t1", "", []string{p})
+	if !ok || did || note != "" {
+		t.Fatalf("finalize(engine output) = ok=%v did=%v note=%q", ok, did, note)
+	}
+}
+
 func TestFreeOutputPathAvoidsExisting(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", dir)

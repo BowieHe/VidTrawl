@@ -64,6 +64,24 @@ func TestProgressWriterAudioOnly(t *testing.T) {
 	}
 }
 
+func TestProgressWriterFailureAndCorruption(t *testing.T) {
+	w := newProgressWriter(nil)
+	w.every = 0
+	w.Write([]byte("18:57:05.953 ERROR : 分片数量校验不通过, 共167个,已下载165." +
+		"18:57:07.594 WARN : [mpegts @ 0x1] Packet corrupt (stream = 0, dts = 11457688)." +
+		"18:57:07.710 WARN : [mpegts @ 0x1] Packet corrupt (stream = 0, dts = 26235758)."))
+	u, ok := w.snapshot()
+	if !ok {
+		t.Fatal("no snapshot")
+	}
+	if u.FailedTotal != 167 || u.FailedSegments != 2 {
+		t.Fatalf("failed = %d/%d", u.FailedSegments, u.FailedTotal)
+	}
+	if u.CorruptPackets != 2 {
+		t.Fatalf("corrupt = %d", u.CorruptPackets)
+	}
+}
+
 // TestProgressWriterRealLog replays a captured engine log when
 // VIDTRAWL_TEST_LOG points at one; it is skipped otherwise.
 func TestProgressWriterRealLog(t *testing.T) {

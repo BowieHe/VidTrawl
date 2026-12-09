@@ -10,14 +10,17 @@ import (
 
 // progressUpdate is one combined snapshot of the engine's progress.
 type progressUpdate struct {
-	Progress   float64
-	SegDone    int
-	SegTotal   int
-	BytesDone  int64
-	BytesTotal int64
-	SpeedBPS   float64
-	ETA        string
-	Phase      string
+	Progress       float64
+	SegDone        int
+	SegTotal       int
+	BytesDone      int64
+	BytesTotal     int64
+	SpeedBPS       float64
+	ETA            string
+	Phase          string
+	FailedTotal    int
+	FailedSegments int
+	CorruptPackets int
 }
 
 type trackProgress struct {
@@ -34,14 +37,17 @@ type trackProgress struct {
 // progressWriter tees the engine's stdout into a log writer and parses its
 // progress frames. It is safe for concurrent Write calls.
 type progressWriter struct {
-	mu     sync.Mutex
-	buf    []byte
-	video  *trackProgress
-	audio  *trackProgress
-	phase  string
-	last   time.Time
-	every  time.Duration
-	notify func(progressUpdate)
+	mu        sync.Mutex
+	buf       []byte
+	video     *trackProgress
+	audio     *trackProgress
+	phase     string
+	failTotal int
+	failDone  int
+	corrupt   int
+	last      time.Time
+	every     time.Duration
+	notify    func(progressUpdate)
 }
 
 var (
@@ -51,6 +57,7 @@ var (
 	oneRE   = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)\s*([KMG]?)B`)
 	speedRE = regexp.MustCompile(`(-?[0-9]+(?:\.[0-9]+)?)\s*([KMG]?)Bps`)
 	etaRE   = regexp.MustCompile(`([0-9]{1,2}:[0-9]{2}:[0-9]{2}|--:--:--)`)
+	failRE  = regexp.MustCompile(`分片数量校验不通过[^0-9]*共\s*([0-9]+)\s*个[^0-9]*已下载\s*([0-9]+)|Segment count check not pass[^0-9]*total:\s*([0-9]+)[^0-9]*downloaded:\s*([0-9]+)`)
 )
 
 func newProgressWriter(notify func(progressUpdate)) *progressWriter {
@@ -78,6 +85,21 @@ func (w *progressWriter) Write(p []byte) (int, error) {
 func (w *progressWriter) parse() {
 	s := string(w.buf)
 	w.phase = detectPhase(s)
+	if m := failRE.FindStringSubmatch(s); m != nil {
+		total, done := m[1], m[2]
+		if total == "" {
+			total, done = m[3], m[4]
+		}
+		if n, err := strconv.Atoi(total); err == nil {
+			w.failTotal = n
+		}
+		if n, err := strconv.Atoi(done); err == nil {
+			w.failDone = n
+		}
+	}
+	if n := strings.Count(s, "Packet corrupt"); n > w.corrupt {
+		w.corrupt = n
+	}
 	locs := labelRE.FindAllStringIndex(s, -1)
 	for i, loc := range locs {
 		end := len(s)
@@ -184,19 +206,34 @@ func parseAmount(num, unit string) int64 {
 }
 
 func (w *progressWriter) snapshot() (progressUpdate, bool) {
+	failed := 0
+	if w.failTotal > 0 && w.failTotal > w.failDone {
+		failed = w.failTotal - w.failDone
+	}
 	main := w.video
 	if main == nil || (w.audio != nil && w.audio.percent < main.percent) {
 		main = w.audio
 	}
 	if main == nil || main.total == 0 {
-		return progressUpdate{}, false
+		if w.failTotal == 0 && w.corrupt == 0 {
+			return progressUpdate{}, false
+		}
+		return progressUpdate{
+			Phase:          w.phase,
+			FailedTotal:    w.failTotal,
+			FailedSegments: failed,
+			CorruptPackets: w.corrupt,
+		}, true
 	}
 	u := progressUpdate{
-		Progress: main.percent,
-		SegDone:  main.done,
-		SegTotal: main.total,
-		ETA:      main.eta,
-		Phase:    w.phase,
+		Progress:       main.percent,
+		SegDone:        main.done,
+		SegTotal:       main.total,
+		ETA:            main.eta,
+		Phase:          w.phase,
+		FailedTotal:    w.failTotal,
+		FailedSegments: failed,
+		CorruptPackets: w.corrupt,
 	}
 	if u.ETA == "" || u.ETA == "--:--:--" {
 		if w.video != nil && w.video != main {
