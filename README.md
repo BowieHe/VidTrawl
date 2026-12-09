@@ -121,7 +121,7 @@ vidtrawl/
 - [x] Persisted failed/unfinished tasks with resumable retry
 - [x] Auto-retry, approximate size, static ffmpeg download, DASH detection
 - [ ] ffmpeg download when missing
-- [ ] DASH `.mpd` detection (later)
+- [x] DASH `.mpd` detection in the userscript
 
 ## Development
 
@@ -159,7 +159,7 @@ Task objects include `progress`, `seg_done`, `seg_total`, `bytes_done`,
 
 ## Userscript
 
-Install `userscript/vidtrawl-sender.user.js` in Tampermonkey. It only detects `.m3u8` for now.
+Install `userscript/vidtrawl-sender.user.js` in Tampermonkey. It detects `.m3u8` and `.mpd`.
 
 ## Deep link
 
