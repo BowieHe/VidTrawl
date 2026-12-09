@@ -349,15 +349,9 @@ func (a *app) runTask(t Task, cfg Config) {
 	}
 	failed, failedTotal, corrupt := a.taskCounts(t.ID)
 
-	if err != nil {
-		if converted && didWork {
-			msg := "已合并分轨为 MP4（引擎混流失败后兜底）"
-			if corrupt > 0 {
-				msg += fmt.Sprintf("；检测到 %d 处损坏数据", corrupt)
-			}
-			a.updateTask(t.ID, "完成", msg)
-			return
-		}
+	fallback := err != nil && converted && didWork
+	success := err == nil || fallback
+	if !success {
 		msg := ""
 		if failed > 0 {
 			if failedTotal > 0 {
@@ -390,8 +384,11 @@ func (a *app) runTask(t Task, cfg Config) {
 		a.updateTask(t.ID, "失败", msg)
 		return
 	}
+
 	var notes []string
-	if converted && didWork {
+	if fallback {
+		notes = append(notes, "已合并分轨为 MP4（引擎混流失败后兜底）")
+	} else if converted && didWork {
 		notes = append(notes, "已合并分轨为 MP4")
 	}
 	if failed > 0 {
@@ -400,9 +397,10 @@ func (a *app) runTask(t Task, cfg Config) {
 	if corrupt > 0 {
 		notes = append(notes, fmt.Sprintf("检测到 %d 处损坏数据，画面可能卡顿/花屏", corrupt))
 	}
-	if len(notes) == 0 && note != "" {
+	if note != "" {
 		notes = append(notes, note)
 	}
+	notes = a.repairIfNeeded(t, saveName, started, cfg, notes)
 	a.updateTask(t.ID, "完成", strings.Join(notes, "；"))
 }
 

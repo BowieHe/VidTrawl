@@ -30,6 +30,10 @@ type Task struct {
 	FailedTotal    int `json:"failed_total,omitempty"`
 	CorruptPackets int `json:"corrupt_packets,omitempty"`
 
+	GapCount   int    `json:"gap_count,omitempty"`
+	GapSummary string `json:"gap_summary,omitempty"`
+	Repaired   bool   `json:"repaired,omitempty"`
+
 	Referer string `json:"-"`
 	Origin  string `json:"-"`
 	UA      string `json:"-"`
