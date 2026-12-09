@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"log"
+	"strings"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -85,11 +87,20 @@ func (a *app) view() {
 				ui.Column().Style(icon).Children(func() {
 					ui.Text("▶").Style(muted, s.FontSize(12))
 				})
-				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
 					ui.Text(t.Title).Style(s.FontWeight(s.Bold), s.FontSize(13), s.MaxLines(1))
-					ui.Text(t.Status).Style(muted, s.FontSize(11))
-					ui.Show(t.Detail != "", func() {
-						ui.Text(t.Detail).Style(muted, s.FontSize(11), s.MaxLines(1))
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+						ui.ProgressBar(barValue(t)).Style(
+							s.Grow(1), s.Height(6), s.TextColor(s.Hex("#f28b25")),
+						)
+						if t.Progress > 0 {
+							ui.Textf("%d%%", int(t.Progress*100+0.5)).Style(muted, s.FontSize(10))
+						}
+					})
+					ui.Text(statusLine(t)).Style(statusColor(t.Status), s.FontSize(11), s.MaxLines(1))
+					detail := taskDetail(t)
+					ui.Show(detail != "", func() {
+						ui.Text(detail).Style(muted, s.FontSize(11), s.MaxLines(1))
 					})
 				})
 			})
@@ -131,6 +142,82 @@ func (a *app) showSettings() {
 	if a.settingsWin != nil {
 		a.settingsWin.Show()
 		a.settingsWin.Focus()
+	}
+}
+
+func formatBytes(n int64) string {
+	if n <= 0 {
+		return ""
+	}
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	f := float64(n)
+	i := 0
+	for f >= 1024 && i < len(units)-1 {
+		f /= 1024
+		i++
+	}
+	if i == 0 {
+		return fmt.Sprintf("%d B", n)
+	}
+	return fmt.Sprintf("%.1f %s", f, units[i])
+}
+
+func formatSpeed(bps float64) string {
+	if bps <= 0 {
+		return ""
+	}
+	return formatBytes(int64(bps)) + "/s"
+}
+
+func barValue(t Task) float64 {
+	if t.Progress > 0 {
+		return t.Progress
+	}
+	switch t.Status {
+	case "等待中", "完成", "失败", "已取消":
+		return 0
+	default:
+		return -1
+	}
+}
+
+func statusLine(t Task) string {
+	parts := []string{t.Status}
+	running := t.Status == "解析中…" || t.Status == "下载中…" || t.Status == "合并中…" ||
+		t.Status == "混流中…" || t.Status == "转换中…" || t.Status == "修复中…"
+	if running {
+		if v := formatSpeed(t.SpeedBPS); v != "" {
+			parts = append(parts, v)
+		}
+		if t.ETA != "" && t.ETA != "00:00:00" && t.ETA != "--:--:--" {
+			parts = append(parts, "剩余 "+t.ETA)
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+func taskDetail(t Task) string {
+	var parts []string
+	if t.SegTotal > 0 {
+		parts = append(parts, fmt.Sprintf("%d/%d", t.SegDone, t.SegTotal))
+	}
+	if t.BytesTotal > 0 {
+		parts = append(parts, formatBytes(t.BytesDone)+" / "+formatBytes(t.BytesTotal))
+	}
+	if t.Detail != "" {
+		parts = append(parts, t.Detail)
+	}
+	return strings.Join(parts, " · ")
+}
+
+func statusColor(status string) s.Attr {
+	switch status {
+	case "完成":
+		return s.TextColor(s.Hex("#4ade80"))
+	case "失败":
+		return s.TextColor(s.Hex("#f87171"))
+	default:
+		return muted
 	}
 }
 

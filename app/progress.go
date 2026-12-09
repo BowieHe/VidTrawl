@@ -17,6 +17,7 @@ type progressUpdate struct {
 	BytesTotal int64
 	SpeedBPS   float64
 	ETA        string
+	Phase      string
 }
 
 type trackProgress struct {
@@ -37,6 +38,7 @@ type progressWriter struct {
 	buf    []byte
 	video  *trackProgress
 	audio  *trackProgress
+	phase  string
 	last   time.Time
 	every  time.Duration
 	notify func(progressUpdate)
@@ -75,6 +77,7 @@ func (w *progressWriter) Write(p []byte) (int, error) {
 
 func (w *progressWriter) parse() {
 	s := string(w.buf)
+	w.phase = detectPhase(s)
 	locs := labelRE.FindAllStringIndex(s, -1)
 	for i, loc := range locs {
 		end := len(s)
@@ -83,6 +86,27 @@ func (w *progressWriter) parse() {
 		}
 		w.parseFrame(s[loc[0]:end])
 	}
+}
+
+var phaseMarkers = []struct {
+	marker string
+	label  string
+}{
+	{"Reading media info", "解析中…"},
+	{"Start downloading", "下载中…"},
+	{"Binary merging", "合并中…"},
+	{"ffmpeg merging", "合并中…"},
+	{"Muxing to", "混流中…"},
+}
+
+func detectPhase(s string) string {
+	best, at := "", -1
+	for _, m := range phaseMarkers {
+		if i := strings.LastIndex(s, m.marker); i > at {
+			best, at = m.label, i
+		}
+	}
+	return best
 }
 
 func (w *progressWriter) parseFrame(frame string) {
@@ -172,6 +196,7 @@ func (w *progressWriter) snapshot() (progressUpdate, bool) {
 		SegDone:  main.done,
 		SegTotal: main.total,
 		ETA:      main.eta,
+		Phase:    w.phase,
 	}
 	if u.ETA == "" || u.ETA == "--:--:--" {
 		if w.video != nil && w.video != main {

@@ -194,6 +194,13 @@ func (a *app) updateProgress(id string, p progressUpdate) {
 		a.list[i].BytesTotal = p.BytesTotal
 		a.list[i].SpeedBPS = p.SpeedBPS
 		a.list[i].ETA = p.ETA
+		switch a.list[i].Status {
+		case "完成", "失败", "已取消":
+		default:
+			if p.Phase != "" {
+				a.list[i].Status = p.Phase
+			}
+		}
 		break
 	}
 	a.mu.Unlock()
