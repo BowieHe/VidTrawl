@@ -258,7 +258,7 @@ func main() {
 		win = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "VidTrawl",
 			Width:          mainWidth,
-			Height:         360,
+			Height:         mainMinHeight,
 			UseContentSize: true,
 			MinWidth:       380,
 			MinHeight:      mainMinHeight,
