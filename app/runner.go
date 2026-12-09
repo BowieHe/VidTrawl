@@ -303,13 +303,16 @@ func (a *app) runTask(t Task, mergeMP4 bool) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+":/opt/homebrew/bin:/usr/local/bin")
 	var stderr bytes.Buffer
+	progress := newProgressWriter(func(p progressUpdate) {
+		a.updateProgress(t.ID, p)
+	})
 	logFile, logPath := openTaskLog(t.ID)
 	if logFile != nil {
 		defer logFile.Close()
-		cmd.Stdout = logFile
+		cmd.Stdout = io.MultiWriter(logFile, progress)
 		cmd.Stderr = io.MultiWriter(logFile, &stderr)
 	} else {
-		cmd.Stdout = &stderr
+		cmd.Stdout = progress
 		cmd.Stderr = &stderr
 	}
 

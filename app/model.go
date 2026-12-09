@@ -18,6 +18,14 @@ type Task struct {
 	Status string `json:"status"`
 	Detail string `json:"detail,omitempty"`
 
+	Progress   float64 `json:"progress,omitempty"`
+	SegDone    int     `json:"seg_done,omitempty"`
+	SegTotal   int     `json:"seg_total,omitempty"`
+	BytesDone  int64   `json:"bytes_done,omitempty"`
+	BytesTotal int64   `json:"bytes_total,omitempty"`
+	SpeedBPS   float64 `json:"speed_bps,omitempty"`
+	ETA        string  `json:"eta,omitempty"`
+
 	Referer string `json:"-"`
 	Origin  string `json:"-"`
 	UA      string `json:"-"`
@@ -167,6 +175,26 @@ func (a *app) updateTask(id, status, detail string) {
 			a.list[i].Detail = detail
 			break
 		}
+	}
+	a.mu.Unlock()
+	a.postTasks()
+}
+
+// updateProgress merges a parsed engine snapshot into the task.
+func (a *app) updateProgress(id string, p progressUpdate) {
+	a.mu.Lock()
+	for i := range a.list {
+		if a.list[i].ID != id {
+			continue
+		}
+		a.list[i].Progress = p.Progress
+		a.list[i].SegDone = p.SegDone
+		a.list[i].SegTotal = p.SegTotal
+		a.list[i].BytesDone = p.BytesDone
+		a.list[i].BytesTotal = p.BytesTotal
+		a.list[i].SpeedBPS = p.SpeedBPS
+		a.list[i].ETA = p.ETA
+		break
 	}
 	a.mu.Unlock()
 	a.postTasks()
