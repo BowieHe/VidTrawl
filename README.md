@@ -19,12 +19,29 @@ Page (userscript)
 VidTrawl.app
   ├─ local API: /health, /download, /status
   ├─ N_m3u8DL-RE (HLS/DASH/MSS, retries, track selection, mux)
-  └─ ffmpeg -c copy (final container)
+  └─ ffmpeg -c copy (final MP4, also converts leftover TS tracks)
   ▼
 ~/Downloads
 ```
 
 If the app is not running, the userscript opens `vidtrawl://open` to launch it and then retries the local API.
+
+Downloads are named from the page title plus a task suffix, so outputs are
+readable and concurrent downloads never collide.
+
+## Merge to MP4
+
+The app is meant to leave one playable file behind, so **下载后合并为 MP4** is
+on by default:
+
+- The engine muxes the selected tracks into MP4.
+- If a mux is skipped or fails, the app finds this task's leftover `.ts`
+  tracks and combines them with `ffmpeg -c copy`.
+- Turning the switch off keeps the engine's raw output (TS tracks), which is
+  useful when debugging a source or when ffmpeg is unavailable.
+
+The setting lives in `~/Library/Application Support/VidTrawl/config.json`.
+Engine output is written to `~/Library/Application Support/VidTrawl/logs/`.
 
 ## Repo layout
 
@@ -42,6 +59,8 @@ vidtrawl/
 - [x] Local API (`/health`, `/download`, `/status`)
 - [x] N_m3u8DL-RE invocation (auto-select + mux)
 - [x] ffmpeg detection (reuses existing installs)
+- [x] Readable download names and a merge-to-MP4 switch with a TS fallback
+- [x] Task detail and engine logs
 - [ ] Progress parsing / cancel
 - [ ] ffmpeg download when missing
 - [ ] DASH `.mpd` detection (later)
