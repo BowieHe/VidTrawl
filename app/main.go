@@ -322,6 +322,10 @@ func main() {
 			Content:        ui.View(a.view),
 		})
 		a.win = win
+		mygo.App.OnActivate(func(bool) {
+			win.Show()
+			win.Focus()
+		})
 		a.resizeMain(0, false)
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if quitting {

@@ -142,6 +142,18 @@ func (a *app) postTasks() {
 	}
 }
 
+func (a *app) showWindow() {
+	if a.ctx == nil {
+		return
+	}
+	a.ctx.Post(func() {
+		if a.win != nil {
+			a.win.Show()
+			a.win.Focus()
+		}
+	})
+}
+
 func (a *app) setNotice(text string) {
 	a.mu.Lock()
 	ctx := a.ctx
@@ -223,6 +235,7 @@ func (a *app) addTask(req downloadRequest) (Task, bool) {
 	a.mu.Unlock()
 
 	a.postTasks()
+	a.showWindow()
 	saveName := safeSaveName(t.Title, t.ID)
 	target := filepath.Join(downloadsDir(), saveName+".mp4")
 	if info, err := os.Stat(target); err == nil && !info.IsDir() {
