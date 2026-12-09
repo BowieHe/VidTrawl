@@ -44,6 +44,9 @@ func TestFailureReason(t *testing.T) {
 	}{
 		{"429 (Too Many Requests)", "限流"},
 		{"416 (Range Not Satisfiable)", "416"},
+		{"403 (Forbidden)", "403"},
+		{"401 (Unauthorized)", "401"},
+		{"404 (Not Found)", "404"},
 		{"Unhandled exception: System.Exception: Download first segment failed!\n at X", "引擎异常退出"},
 		{"Download speed too slow!", "速度过低"},
 		{"no video stream", "视频轨缺失"},

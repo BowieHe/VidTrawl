@@ -62,6 +62,14 @@ func failureReason(logPath string, runErr error, failed, failedTotal int) string
 		return "CDN 限流（429 Too Many Requests），请稍后重试"
 	case strings.Contains(log, "416") || strings.Contains(log, "Range Not Satisfiable"):
 		return "分片请求被拒绝（416），链接可能已过期或分片不可用"
+	case strings.Contains(log, "403") || strings.Contains(log, "Forbidden"):
+		return "链接被拒绝（403 Forbidden），可能已过期或需要 Cookie，请回网页重新发送"
+	case strings.Contains(log, "401") || strings.Contains(log, "Unauthorized"):
+		return "需要登录（401 Unauthorized），请回网页重新发送"
+	case strings.Contains(log, "404") || strings.Contains(log, "Not Found"):
+		return "链接不存在（404 Not Found），请回网页重新发送"
+	case strings.Contains(log, "SSL connection could not be established"):
+		return "TLS 连接失败，请检查网络或代理"
 	case strings.Contains(log, "Unhandled exception"):
 		if msg := exceptionMessage(log); msg != "" {
 			return "引擎异常退出：" + oneLine(msg, 90)
