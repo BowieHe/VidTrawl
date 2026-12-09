@@ -28,7 +28,6 @@ func (a *app) startAPI() {
 		a.setNotice("本地 API 启动失败：" + err.Error())
 		return
 	}
-	a.setNotice("本地 API 已就绪：127.0.0.1:17890")
 	go func() {
 		if err := http.Serve(ln, withCORS(mux)); err != nil {
 			a.setNotice("本地 API 已停止：" + err.Error())

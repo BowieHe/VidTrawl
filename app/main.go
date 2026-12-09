@@ -42,11 +42,14 @@ func mainContentHeight(n int) int {
 	return h
 }
 
-func (a *app) resizeMain(n int) {
+func (a *app) resizeMain(n int, notice bool) {
 	if a.win == nil {
 		return
 	}
 	h := mainContentHeight(n)
+	if notice {
+		h += 20
+	}
 	if h == a.winHeight {
 		return
 	}
@@ -93,7 +96,7 @@ func (a *app) view() {
 		}).RowHeight(mainRowHeight).Overscan(4).Style(s.Grow(1))
 
 		ui.Effect(func() {
-			a.resizeMain(len(a.tasks.Get()))
+			a.resizeMain(len(a.tasks.Get()), a.notice.Get() != "")
 		})
 		ui.Effect(func() {
 			a.applySettings(Config{
@@ -159,7 +162,7 @@ func main() {
 			Content:        ui.View(a.view),
 		})
 		a.win = win
-		a.resizeMain(0)
+		a.resizeMain(0, false)
 
 		a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "VidTrawl 设置",
