@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         VidTrawl Sender
 // @namespace    https://github.com/BowieHe/VidTrawl
-// @version      0.1.0
-// @description  检测页面里的 m3u8，把链接发送到本机 VidTrawl 下载
+// @version      0.1.1
+// @description  检测页面里的 m3u8 / mpd，把链接发送到本机 VidTrawl 下载
 // @author       BowieHe
 // @match        *://*/*
 // @grant        GM_xmlhttpRequest
@@ -129,22 +129,23 @@
   // ------------------------------------------------------------
   // m3u8 检测
   // ------------------------------------------------------------
-  function isM3U8(raw) {
+  function isMedia(raw) {
     const s = String(raw || '').toLowerCase();
     try {
       const u = new URL(raw, location.href);
-      if (u.pathname.toLowerCase().endsWith('.m3u8')) return true;
-      if (/(^|[?&])(format|type)=m3u8(&|$)/.test(u.search.toLowerCase())) return true;
+      const p = u.pathname.toLowerCase();
+      if (p.endsWith('.m3u8') || p.endsWith('.mpd')) return true;
+      if (/(^|[?&])(format|type)=(m3u8|mpd)(&|$)/.test(u.search.toLowerCase())) return true;
       return false;
     } catch (e) {
-      return /\.m3u8(\?|#|$)/i.test(s);
+      return /\.(m3u8|mpd)(\?|#|$)/i.test(s);
     }
   }
 
   function record(raw) {
     try {
       if (!raw || typeof raw !== 'string') return;
-      if (!isM3U8(raw)) return;
+      if (!isMedia(raw)) return;
       const abs = new URL(raw, location.href).href;
       if (!IS_TOP) {
         try { window.top.postMessage({ __vidtrawl: abs }, '*'); } catch (e) {}
@@ -272,7 +273,7 @@
       <div class="panel" id="vt-panel" hidden>
         <div class="hd"><b>VidTrawl</b><span class="st" id="vt-status">检测中…</span><span class="x" id="vt-close">×</span></div>
         <div class="list" id="vt-list"></div>
-        <div class="ft">只检测 .m3u8；下载、展开、合并由本机 VidTrawl 完成</div>
+        <div class="ft">检测 .m3u8 / .mpd；下载、展开、合并由本机 VidTrawl 完成</div>
       </div>
       <div class="toast" id="vt-toast"></div>
     `;
@@ -309,7 +310,7 @@
   function renderList() {
     if (!listEl) return;
     if (!urls.size) {
-      listEl.innerHTML = '<div class="empty">还没有检测到 m3u8。<br>播放页面视频，或刷新页面后再打开面板。</div>';
+      listEl.innerHTML = '<div class="empty">还没有检测到 m3u8 / mpd。<br>播放页面视频，或刷新页面后再打开面板。</div>';
       return;
     }
     listEl.innerHTML = '';
