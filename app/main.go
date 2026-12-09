@@ -66,6 +66,7 @@ func (a *app) view() {
 				Style(s.Width(s.Fill)).
 				AutoFocus()
 			ui.PrimaryButton("下载").OnClick(func() { a.addFromDraft() })
+			ui.Button("设置").OnClick(func() { a.showSettings() })
 		})
 
 		ui.Show(func() bool { return a.notice.Get() != "" }, func() {
@@ -94,7 +95,40 @@ func (a *app) view() {
 		ui.Effect(func() {
 			a.resizeMain(len(a.tasks.Get()))
 		})
+		ui.Effect(func() {
+			a.applySettings(Config{
+				MergeToMP4:           a.mergeMP4.Get(),
+				RepairAVSync:         a.repairAVSync.Get(),
+				AllowMissingSegments: a.allowMissing.Get(),
+			})
+		})
 	})
+}
+
+func settingRow(label, desc string, on *ui.Signal[bool]) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			ui.Text(label).Style(s.FontSize(13))
+			ui.Text(desc).Style(muted, s.FontSize(11), s.MaxLines(2))
+		})
+		ui.Switch(on, "")
+	})
+}
+
+func (a *app) settingsView() {
+	ui.Column().Style(s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18), s.Gap(16))).Children(func() {
+		ui.Text("设置").Style(s.FontSize(18), s.FontWeight(s.Bold))
+		settingRow("下载后合并为 MP4", "关闭后保留引擎原始分轨文件", a.mergeMP4)
+		settingRow("自动修复缺失片段", "检测到视频缺失时重复最后一帧；会重新编码视频", a.repairAVSync)
+		settingRow("允许缺失分片继续下载", "跳过重试耗尽的分片；成片可能卡顿或花屏", a.allowMissing)
+	})
+}
+
+func (a *app) showSettings() {
+	if a.settingsWin != nil {
+		a.settingsWin.Show()
+		a.settingsWin.Focus()
+	}
 }
 
 func main() {
@@ -115,16 +149,29 @@ func main() {
 
 	mygo.App.WhenReady(func() {
 		win = mygo.NewWindow(mygo.WindowOptions{
-			Title:     "VidTrawl",
-			Width:     mainWidth,
-			Height:    360,
-			MinWidth:  420,
-			MinHeight: mainMinHeight,
-			StateKey:  "main-v2",
-			Content:   ui.View(a.view),
+			Title:          "VidTrawl",
+			Width:          mainWidth,
+			Height:         360,
+			UseContentSize: true,
+			MinWidth:       420,
+			MinHeight:      mainMinHeight,
+			StateKey:       "main-v2",
+			Content:        ui.View(a.view),
 		})
 		a.win = win
 		a.resizeMain(0)
+
+		a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
+			Title:          "VidTrawl 设置",
+			Width:          420,
+			Height:         300,
+			UseContentSize: true,
+			MinWidth:       360,
+			MinHeight:      240,
+			Hidden:         true,
+			StateKey:       "settings",
+			Content:        ui.View(a.settingsView),
+		})
 
 		menu := mygo.NewMenu([]*mygo.MenuItem{
 			{
@@ -132,6 +179,12 @@ func main() {
 				Click: func(*mygo.MenuItem, *mygo.Window) {
 					win.Show()
 					win.Focus()
+				},
+			},
+			{
+				Label: "设置…",
+				Click: func(*mygo.MenuItem, *mygo.Window) {
+					a.showSettings()
 				},
 			},
 			mygo.Separator(),

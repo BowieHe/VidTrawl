@@ -29,28 +29,37 @@ type app struct {
 	tasks  *ui.Signal[[]Task]
 	notice *ui.Signal[string]
 
-	mergeMP4 *ui.Signal[bool]
+	mergeMP4     *ui.Signal[bool]
+	repairAVSync *ui.Signal[bool]
+	allowMissing *ui.Signal[bool]
 
-	mu            sync.Mutex
-	list          []Task
-	cmds          map[string]*exec.Cmd
-	mergeMP4Value bool
-	ctx           *ui.Context
-	win           *mygo.Window
-	winHeight     int
-	seq           int
-	apiOnce       sync.Once
+	mu                sync.Mutex
+	list              []Task
+	cmds              map[string]*exec.Cmd
+	mergeMP4Value     bool
+	repairAVSyncValue bool
+	allowMissingValue bool
+	ctx               *ui.Context
+	win               *mygo.Window
+	settingsWin       *mygo.Window
+	winHeight         int
+	seq               int
+	apiOnce           sync.Once
 }
 
 func newApp() *app {
 	cfg := loadConfig()
 	return &app{
-		draft:         ui.NewSignal(""),
-		tasks:         ui.NewSignalFunc([]Task{}, equalTasks),
-		notice:        ui.NewSignal(""),
-		mergeMP4:      ui.NewSignal(cfg.MergeToMP4),
-		mergeMP4Value: cfg.MergeToMP4,
-		cmds:          map[string]*exec.Cmd{},
+		draft:             ui.NewSignal(""),
+		tasks:             ui.NewSignalFunc([]Task{}, equalTasks),
+		notice:            ui.NewSignal(""),
+		mergeMP4:          ui.NewSignal(cfg.MergeToMP4),
+		repairAVSync:      ui.NewSignal(cfg.RepairAVSync),
+		allowMissing:      ui.NewSignal(cfg.AllowMissingSegments),
+		mergeMP4Value:     cfg.MergeToMP4,
+		repairAVSyncValue: cfg.RepairAVSync,
+		allowMissingValue: cfg.AllowMissingSegments,
+		cmds:              map[string]*exec.Cmd{},
 	}
 }
 
@@ -96,6 +105,27 @@ func (a *app) mergeSetting() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.mergeMP4Value
+}
+
+// applySettings copies the UI switches to the values download goroutines
+// read, and persists them.
+func (a *app) applySettings(cfg Config) {
+	a.mu.Lock()
+	a.mergeMP4Value = cfg.MergeToMP4
+	a.repairAVSyncValue = cfg.RepairAVSync
+	a.allowMissingValue = cfg.AllowMissingSegments
+	a.mu.Unlock()
+	_ = saveConfig(cfg)
+}
+
+func (a *app) settings() Config {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return Config{
+		MergeToMP4:           a.mergeMP4Value,
+		RepairAVSync:         a.repairAVSyncValue,
+		AllowMissingSegments: a.allowMissingValue,
+	}
 }
 
 func (a *app) addTask(req downloadRequest) (Task, bool) {

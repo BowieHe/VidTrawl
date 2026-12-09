@@ -12,10 +12,20 @@ type Config struct {
 	// MergeToMP4 makes a finished download a single MP4 file: the engine
 	// muxes audio and video, and leftover TS tracks are converted.
 	MergeToMP4 bool `json:"merge_to_mp4"`
+	// RepairAVSync fills video gaps left by missing segments with the last
+	// frame, so the audio keeps playing and the picture resumes in sync.
+	RepairAVSync bool `json:"repair_av_sync"`
+	// AllowMissingSegments lets a track finish when some segments never
+	// downloaded, instead of failing the whole task.
+	AllowMissingSegments bool `json:"allow_missing_segments"`
 }
 
 func defaultConfig() Config {
-	return Config{MergeToMP4: true}
+	return Config{
+		MergeToMP4:           true,
+		RepairAVSync:         true,
+		AllowMissingSegments: false,
+	}
 }
 
 // dataDir is where VidTrawl keeps files that are not downloads.
