@@ -23,9 +23,10 @@ var (
 
 const (
 	mainWidth       = 520
-	mainRowHeight   = 76
+	mainRowHeight   = 80
 	mainVisibleRows = 5
 	mainHeader      = 70
+	mainNotice      = 23
 	mainMinHeight   = 180
 )
 
@@ -50,7 +51,7 @@ func (a *app) resizeMain(n int, notice bool) {
 	}
 	h := mainContentHeight(n)
 	if notice {
-		h += 20
+		h += mainNotice
 	}
 	if h == a.winHeight {
 		return
@@ -75,7 +76,7 @@ func (a *app) view() {
 		})
 
 		ui.Show(func() bool { return a.notice.Get() != "" }, func() {
-			ui.Text(a.notice).Style(muted, s.FontSize(11))
+			ui.Text(a.notice).Style(muted, s.FontSize(11), s.MaxLines(1))
 		})
 
 		ui.Show(func() bool { return len(a.tasks.Get()) == 0 }, func() {
@@ -250,6 +251,10 @@ func main() {
 		})
 		a.win = win
 		a.resizeMain(0, false)
+		win.OnClose(func(e *mygo.CloseEvent) {
+			e.PreventDefault()
+			win.Hide()
+		})
 
 		a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "VidTrawl 设置",
@@ -261,6 +266,10 @@ func main() {
 			Hidden:         true,
 			StateKey:       "settings",
 			Content:        ui.View(a.settingsView),
+		})
+		a.settingsWin.OnClose(func(e *mygo.CloseEvent) {
+			e.PreventDefault()
+			a.settingsWin.Hide()
 		})
 
 		menu := mygo.NewMenu([]*mygo.MenuItem{
