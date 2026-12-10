@@ -120,8 +120,9 @@ vidtrawl/
 - [x] App-menu settings, hidden title bar and download icon
 - [x] Persisted failed/unfinished tasks with resumable retry
 - [x] Auto-retry, approximate size, static ffmpeg download, DASH detection
-- [ ] ffmpeg download when missing
+- [x] Download a static ffmpeg from Settings when missing
 - [x] DASH `.mpd` detection in the userscript
+- [x] Universal macOS release DMG (Apple silicon + Intel) from GitHub Actions
 
 ## Development
 
@@ -132,9 +133,39 @@ go tool mygo dev                   # run with live reload
 go tool mygo build                 # package VidTrawl.app and .dmg
 ```
 
+For a universal build that runs on both Apple silicon and Intel:
+
+```sh
+./scripts/fetch-engine.sh universal      # combine both engine builds
+cd app
+go tool mygo build -platform darwin/universal
+```
+
 N_m3u8DL-RE is bundled into the app from `app/bin` (`resources` in `mygo.json`).
+The default `./scripts/fetch-engine.sh` fetches the engine for this Mac;
+`universal` fetches both and combines them with `lipo`.
 ffmpeg is detected from `VIDTRAWL_FFMPEG`, the existing `m3u8-merge`
 `ffmpeg-static`, Homebrew, or `PATH`.
+
+## Releases
+
+Publishing a GitHub release runs `.github/workflows/release.yml`. It fetches
+both N_m3u8DL-RE builds, runs the tests, and attaches:
+
+- `VidTrawl-<version>.dmg` — one universal installer for Apple silicon and Intel
+- `vidtrawl-sender.user.js` — the matching userscript
+- `SHA256SUMS.txt`
+
+The workflow can also be started manually (Actions > Release > Run workflow);
+manual runs keep the files as workflow artifacts instead of attaching them to a
+release.
+
+The DMG is ad-hoc signed, not notarized. On first launch, right-click
+`VidTrawl.app` and choose Open; or clear the quarantine flag:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/VidTrawl.app
+```
 
 ## Requirements
 

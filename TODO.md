@@ -16,5 +16,7 @@ approximate running size, static ffmpeg download, DASH `.mpd` detection, and
 `vidtrawl://open` validation. Task rows now use circular icon actions
 (pause/play, copy, retry, delete); delete also removes the task's temp dir,
 partial media and log. The sender userscript anchors its list to the video's
-top-right. The final build is installed at
-`/Applications/VidTrawl.app`; the old installed app was replaced.
+top-right. A GitHub release workflow tests, builds one universal DMG (Apple
+silicon + Intel), and attaches the DMG, userscript and SHA256SUMS. The final
+build is installed at `/Applications/VidTrawl.app`; the old installed app was
+replaced.

@@ -9,3 +9,4 @@ node_modules/
 *.dmg
 .DS_Store
 app/bin/
+release/

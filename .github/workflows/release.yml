@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to embed (without the leading v), for example 0.2.0"
+        required: true
+        default: "0.0.0-dev"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macOS universal
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ github.event.release.tag_name || inputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - name: Fetch N_m3u8DL-RE for both architectures
+        run: ./scripts/fetch-engine.sh universal
+
+      - name: Test
+        run: cd app && CGO_ENABLED=0 go test ./...
+
+      # The app is ad-hoc signed, not notarized. To ship a Developer ID build,
+      # import the certificate into a keychain and pass -sign "<identity>".
+      - name: Build universal app and DMG
+        run: |
+          cd app
+          go tool mygo build -platform darwin/universal -version "${VERSION#v}"
+
+      - name: Collect release assets
+        run: |
+          version="${VERSION#v}"
+          mkdir -p release
+          cp app/build/darwin-universal/*.dmg "release/VidTrawl-${version}.dmg"
+          cp userscript/vidtrawl-sender.user.js release/
+          (cd release && shasum -a 256 *.dmg *.user.js > SHA256SUMS.txt)
+          ls -lh release
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vidtrawl-macos-universal
+          path: release/*
+          if-no-files-found: error
+
+      - name: Attach assets to the published release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          fail_on_unmatched_files: true
