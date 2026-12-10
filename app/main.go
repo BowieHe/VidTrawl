@@ -169,17 +169,17 @@ func (a *app) view() {
 					switch {
 					case runningStatus(t.Status):
 						taskAction(pauseIcon, "暂停", false, func() { a.pauseTask(t.ID) })
-						taskAction(closeIcon, "删除并取消", true, func() { a.deleteTask(t.ID) })
+						taskAction(closeIcon, "删除任务和文件", true, func() { a.deleteTask(t.ID) })
 					case t.Status == "已暂停":
 						taskAction(playIcon, "继续", false, func() { a.retryTask(t.ID) })
-						taskAction(closeIcon, "删除", true, func() { a.deleteTask(t.ID) })
+						taskAction(closeIcon, "删除任务和文件", true, func() { a.deleteTask(t.ID) })
 					case t.Status == "等待重试":
 						taskAction(retryIcon, "立即重试", false, func() { a.retryTask(t.ID) })
-						taskAction(closeIcon, "删除", true, func() { a.deleteTask(t.ID) })
+						taskAction(closeIcon, "删除任务和文件", true, func() { a.deleteTask(t.ID) })
 					case t.Status == "失败" || t.Status == "已取消" || t.Status == "已中断":
 						taskAction(copyIcon, "复制链接", false, func() { a.copyLink(t) })
 						taskAction(retryIcon, "重试", false, func() { a.retryTask(t.ID) })
-						taskAction(closeIcon, "删除", true, func() { a.deleteTask(t.ID) })
+						taskAction(closeIcon, "删除任务和文件", true, func() { a.deleteTask(t.ID) })
 					}
 				})
 			})

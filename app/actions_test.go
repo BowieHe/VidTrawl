@@ -47,6 +47,78 @@ func TestDeleteTask(t *testing.T) {
 	}
 }
 
+func TestDeleteTaskRemovesFiles(t *testing.T) {
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
+	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", t.TempDir())
+	a := newApp()
+	title := "Demo"
+	a.list = []Task{
+		{ID: "t5", Title: title, Status: "失败"},
+		{ID: "t6", Title: title, Status: "失败"},
+	}
+	save := safeSaveName(title, "t5")
+	other := save + "0" // an ID that shares the t5 prefix, like t50
+
+	dl := downloadsDir()
+	if err := os.MkdirAll(dl, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tmpTask := filepath.Join(tmpDir(), save)
+	if err := os.MkdirAll(tmpTask, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpTask, "segment.ts"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(logDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(logDir(), "t5.log")
+	if err := os.WriteFile(logPath, []byte("log"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	partials := []string{
+		save + ".ts",
+		save + ".mp4",
+		save + ".MUX.mp4",
+		save + " (2).mp4",
+	}
+	for _, name := range partials {
+		if err := os.WriteFile(filepath.Join(dl, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keep := []string{
+		filepath.Join(dl, other+".mp4"), // t50 must survive deleting t5
+		filepath.Join(dl, safeSaveName(title, "t6")+".mp4"),
+	}
+	for _, path := range keep {
+		if err := os.WriteFile(path, []byte("keep"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	a.deleteTask("t5")
+
+	if _, err := os.Stat(tmpTask); !os.IsNotExist(err) {
+		t.Fatalf("temp dir still exists: %v", err)
+	}
+	if _, err := os.Stat(logPath); !os.IsNotExist(err) {
+		t.Fatalf("log still exists: %v", err)
+	}
+	for _, name := range partials {
+		if _, err := os.Stat(filepath.Join(dl, name)); !os.IsNotExist(err) {
+			t.Errorf("partial %s still exists: %v", name, err)
+		}
+	}
+	for _, path := range keep {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("kept file %s was removed: %v", path, err)
+		}
+	}
+}
+
 func TestConcurrencyQueue(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "engine.sh")
