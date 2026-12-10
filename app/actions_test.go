@@ -31,6 +31,22 @@ func waitStatus(t *testing.T, a *app, id, want string) {
 	t.Fatalf("task %s did not reach %q (last %q)", id, want, last)
 }
 
+func TestDeleteTask(t *testing.T) {
+	t.Setenv("VIDTRAWL_DATA_DIR", t.TempDir())
+	t.Setenv("VIDTRAWL_DOWNLOADS_DIR", t.TempDir())
+	a := newApp()
+	a.list = []Task{{ID: "t1", Status: "失败"}, {ID: "t2", Status: "完成"}}
+	a.queue = []string{"t1"}
+	a.deleteTask("t1")
+	a.mu.Lock()
+	n := len(a.list)
+	queued := len(a.queue)
+	a.mu.Unlock()
+	if n != 1 || queued != 0 || a.list[0].ID != "t2" {
+		t.Fatalf("list=%d queue=%d", n, queued)
+	}
+}
+
 func TestConcurrencyQueue(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "engine.sh")

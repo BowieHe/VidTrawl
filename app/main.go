@@ -13,11 +13,12 @@ import (
 var downloadIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>`))
 
 var (
-	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.PaddingTop(0), s.Gap(8))
-	muted = s.TextColor(s.Palette.TextMuted)
-	row   = s.Of(s.Width(s.Fill), s.Padding(6), s.Gap(8), s.Align(s.Center))
-	small = s.Of(s.Height(22), s.FontSize(10))
-	icon  = s.Of(
+	page      = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.PaddingTop(0), s.Gap(8))
+	muted     = s.TextColor(s.Palette.TextMuted)
+	row       = s.Of(s.Width(s.Fill), s.Padding(6), s.Gap(8), s.Align(s.Center))
+	small     = s.Of(s.Height(22), s.FontSize(10))
+	iconSmall = s.Of(s.Height(22), s.FontSize(13))
+	icon      = s.Of(
 		s.Width(28), s.Height(28), s.Radius(7),
 		s.Background(s.Palette.Border),
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
@@ -117,16 +118,17 @@ func (a *app) view() {
 					switch {
 					case runningStatus(t.Status):
 						ui.Button("暂停").Style(small).OnClick(func() { a.pauseTask(t.ID) })
-						ui.Button("取消").Style(small).OnClick(func() { a.cancelTask(t.ID) })
+						ui.Button("✕").Style(iconSmall).OnClick(func() { a.deleteTask(t.ID) })
 					case t.Status == "已暂停":
 						ui.Button("继续").Style(small).OnClick(func() { a.retryTask(t.ID) })
-						ui.Button("取消").Style(small).OnClick(func() { a.cancelTask(t.ID) })
+						ui.Button("✕").Style(iconSmall).OnClick(func() { a.deleteTask(t.ID) })
 					case t.Status == "等待重试":
-						ui.Button("取消").Style(small).OnClick(func() { a.cancelTask(t.ID) })
-						ui.Button("重试").Style(small).OnClick(func() { a.retryTask(t.ID) })
+						ui.Button("⟳").Style(iconSmall).OnClick(func() { a.retryTask(t.ID) })
+						ui.Button("✕").Style(iconSmall).OnClick(func() { a.deleteTask(t.ID) })
 					case t.Status == "失败" || t.Status == "已取消" || t.Status == "已中断":
-						ui.Button("复制链接").Style(small).OnClick(func() { a.copyLink(t) })
-						ui.Button("重试").Style(small).OnClick(func() { a.retryTask(t.ID) })
+						ui.Button("复制").Style(small).OnClick(func() { a.copyLink(t) })
+						ui.Button("⟳").Style(iconSmall).OnClick(func() { a.retryTask(t.ID) })
+						ui.Button("✕").Style(iconSmall).OnClick(func() { a.deleteTask(t.ID) })
 					}
 				})
 			})

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os/exec"
 	"syscall"
 
 	"github.com/egoist/mygo/ui"
@@ -57,6 +58,37 @@ func (a *app) pauseTask(id string) {
 
 func (a *app) cancelTask(id string) {
 	a.stopTask(id, "已取消", "canceled")
+}
+
+// deleteTask stops the task and removes its record.
+func (a *app) deleteTask(id string) {
+	a.stopRetry(id)
+	a.mu.Lock()
+	var c *exec.Cmd
+	for i := range a.list {
+		if a.list[i].ID == id {
+			c = a.cmds[id]
+			a.list = append(a.list[:i], a.list[i+1:]...)
+			break
+		}
+	}
+	a.stopped[id] = "deleted"
+	a.runs[id]++
+	delete(a.cmds, id)
+	delete(a.overwrite, id)
+	q := a.queue[:0]
+	for _, qid := range a.queue {
+		if qid != id {
+			q = append(q, qid)
+		}
+	}
+	a.queue = q
+	a.mu.Unlock()
+	a.postTasks()
+	a.saveTasks()
+	if c != nil && c.Process != nil {
+		_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+	}
 }
 
 func (a *app) stopTask(id, status, reason string) {
