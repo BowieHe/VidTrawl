@@ -13,5 +13,7 @@ App-menu settings (⌘,), hidden title bar with traffic-light safe area, downloa
 icon, show window on Dock activation/new task, tasks.json persistence (failed
 tasks keep headers, completed strip them), two auto-retries with backoff,
 approximate running size, static ffmpeg download, DASH `.mpd` detection, and
-`vidtrawl://open` validation. The final build is installed at
+`vidtrawl://open` validation. Task rows now use circular icon actions
+(pause/play, copy, retry, delete) and the sender userscript anchors its list to
+the video's top-right. The final build is installed at
 `/Applications/VidTrawl.app`; the old installed app was replaced.

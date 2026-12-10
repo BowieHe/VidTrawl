@@ -18,6 +18,9 @@ var (
 	copyIcon  = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2.5"/><path d="M5.5 15H4.8A1.8 1.8 0 0 1 3 13.2V4.8A1.8 1.8 0 0 1 4.8 3h8.4A1.8 1.8 0 0 1 15 4.8v.7"/></svg>`))
 	retryIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>`))
 	closeIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`))
+	checkIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 6.5"/></svg>`))
+	clockIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`))
+	alertIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 7.5v6"/><circle cx="12" cy="17" r="1.15" fill="currentColor" stroke="none"/></svg>`))
 
 	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.PaddingTop(0), s.Gap(8))
 	muted = s.TextColor(s.Palette.TextMuted)
@@ -41,7 +44,7 @@ func iconButtonStyle(danger bool) s.Attr {
 		s.Width(28), s.Height(28), s.Radius(14),
 		s.Background(s.Palette.Surface),
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-		s.TextColor(s.Palette.TextMuted),
+		s.TextColor(s.Palette.Text),
 		s.Hover(s.Background(hoverBg), s.TextColor(hoverText)),
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
 	)
@@ -49,8 +52,28 @@ func iconButtonStyle(danger bool) s.Attr {
 
 func taskAction(ic *ui.SVG, tip string, danger bool, fn func()) {
 	ui.Column().Style(iconButtonStyle(danger)).Tooltip(tip).OnClick(fn).Children(func() {
-		ui.Icon(ic).Style(s.Width(13), s.Height(13))
+		ui.Icon(ic).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Text))
 	})
+}
+
+// statusIcon labels a row with its state instead of a fake play button.
+func statusIcon(status string) *ui.SVG {
+	switch {
+	case runningStatus(status):
+		return pauseIcon
+	case status == "已暂停":
+		return playIcon
+	case status == "等待重试":
+		return retryIcon
+	case status == "完成":
+		return checkIcon
+	case status == "失败", status == "已中断":
+		return alertIcon
+	case status == "已取消":
+		return closeIcon
+	default:
+		return clockIcon
+	}
 }
 
 const (
@@ -124,7 +147,7 @@ func (a *app) view() {
 		ui.List(a.tasks, func(t Task) string { return t.ID }, func(t Task, _ ui.ListRow) {
 			ui.Row().Style(row).Children(func() {
 				ui.Column().Style(icon).Children(func() {
-					ui.Text("▶").Style(muted, s.FontSize(9))
+					ui.Icon(statusIcon(t.Status)).Style(s.Width(13), s.Height(13), statusColor(t.Status))
 				})
 				ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.MinWidth(0)).Children(func() {
 					ui.Text(t.Title).Style(s.FontWeight(s.Bold), s.FontSize(12), s.SingleLine(true))

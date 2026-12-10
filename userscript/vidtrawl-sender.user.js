@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VidTrawl Sender
 // @namespace    https://github.com/BowieHe/VidTrawl
-// @version      0.2.0
+// @version      0.3.0
 // @description  检测页面里的 m3u8 / mpd，在视频框右上角发送到本机 VidTrawl 下载
 // @author       BowieHe
 // @match        *://*/*
@@ -35,7 +35,6 @@
   let fabEl = null;
   let panelEl = null;
   let listEl = null;
-  let statusEl = null;
   let countEl = null;
   let open = false;
   let lastVideo = null;
@@ -81,7 +80,6 @@
     } catch (e) {
       appOnline = false;
     }
-    renderStatus();
     return appOnline;
   }
 
@@ -305,6 +303,7 @@
       if (open) {
         open = false;
         panelEl.hidden = true;
+        if (fabEl) fabEl.classList.remove('open');
       }
     }
   }
@@ -328,6 +327,8 @@
       opacity: .78; transition: opacity .15s, transform .15s;
     }
     .fab:hover { opacity: 1; transform: scale(1.04); }
+    .fab.open { background: #2563eb; border-color: #3b82f6; opacity: 1; }
+    .fab.open .cnt { background: #fff; color: #2563eb; }
     .fab .cnt {
       position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; padding: 0 4px;
       border-radius: 999px; background: #2563eb; color: #fff; font-size: 9px; line-height: 15px; text-align: center;
@@ -341,12 +342,7 @@
       backdrop-filter: blur(14px);
     }
     .panel[hidden] { display: none; }
-    .hd { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.09); }
-    .hd b { font-size: 12px; }
-    .hd .st { margin-left: auto; font-size: 10px; color: #8b8b95; }
-    .hd .x { cursor: pointer; opacity: .55; font-size: 15px; line-height: 1; padding: 1px 3px; }
-    .hd .x:hover { opacity: 1; }
-    .list { overflow-y: auto; padding: 5px 6px; }
+    .list { overflow-y: auto; padding: 6px; }
     .item { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 8px; margin-bottom: 3px; background: rgba(255,255,255,.045); }
     .item:hover { background: rgba(255,255,255,.08); }
     .item .u {
@@ -389,7 +385,6 @@
     wrap.innerHTML = `
       <div class="fab" id="vt-fab">VT<span class="cnt" id="vt-cnt">0</span></div>
       <div class="panel" id="vt-panel" hidden>
-        <div class="hd"><b>VidTrawl</b><span class="st" id="vt-status">检测中…</span><span class="x" id="vt-close">×</span></div>
         <div class="list" id="vt-list"></div>
       </div>
       <div class="toast" id="vt-toast"></div>
@@ -399,7 +394,6 @@
     fabEl = root.querySelector('#vt-fab');
     panelEl = root.querySelector('#vt-panel');
     listEl = root.querySelector('#vt-list');
-    statusEl = root.querySelector('#vt-status');
     countEl = root.querySelector('#vt-cnt');
 
     fabEl.style.pointerEvents = 'auto';
@@ -408,6 +402,7 @@
     fabEl.addEventListener('click', () => {
       open = !open;
       panelEl.hidden = !open;
+      fabEl.classList.toggle('open', open);
       if (open) {
         scan();
         renderList();
@@ -415,25 +410,13 @@
         positionOverlay();
       }
     });
-    root.querySelector('#vt-close').addEventListener('click', () => {
-      open = false;
-      panelEl.hidden = true;
-    });
-
     updateBadge();
-    renderStatus();
     renderList();
     updateVisibility();
     requestAnimationFrame(function tick() {
       positionOverlay();
       requestAnimationFrame(tick);
     });
-  }
-
-  function renderStatus() {
-    if (!statusEl) return;
-    statusEl.textContent = appOnline ? '已连接' : '未启动';
-    statusEl.style.color = appOnline ? '#4ade80' : '#f87171';
   }
 
   function renderList() {
@@ -514,6 +497,13 @@
       if (d && typeof d === 'object' && typeof d.__vidtrawl === 'string') record(d.__vidtrawl);
     });
     document.addEventListener('fullscreenchange', updateVisibility);
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && open) {
+        open = false;
+        panelEl.hidden = true;
+        if (fabEl) fabEl.classList.remove('open');
+      }
+    });
     window.addEventListener('resize', updateVisibility);
     window.addEventListener('scroll', updateVisibility, true);
     setTimeout(scan, 600);
