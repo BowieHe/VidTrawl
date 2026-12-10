@@ -13,17 +13,45 @@ import (
 var downloadIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>`))
 
 var (
-	page      = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.PaddingTop(0), s.Gap(8))
-	muted     = s.TextColor(s.Palette.TextMuted)
-	row       = s.Of(s.Width(s.Fill), s.Padding(6), s.Gap(8), s.Align(s.Center))
-	small     = s.Of(s.Height(22), s.FontSize(10))
-	iconSmall = s.Of(s.Height(22), s.FontSize(13))
-	icon      = s.Of(
-		s.Width(28), s.Height(28), s.Radius(7),
+	playIcon  = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path d="M8 5.1v13.8a1 1 0 0 0 1.5.9l11-6.9a1 1 0 0 0 0-1.8l-11-6.9A1 1 0 0 0 8 5.1Z" fill="currentColor"/></svg>`))
+	pauseIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3" fill="currentColor"/></svg>`))
+	copyIcon  = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2.5"/><path d="M5.5 15H4.8A1.8 1.8 0 0 1 3 13.2V4.8A1.8 1.8 0 0 1 4.8 3h8.4A1.8 1.8 0 0 1 15 4.8v.7"/></svg>`))
+	retryIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>`))
+	closeIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`))
+
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.PaddingTop(0), s.Gap(8))
+	muted = s.TextColor(s.Palette.TextMuted)
+	row   = s.Of(s.Width(s.Fill), s.Padding(6), s.Gap(8), s.Align(s.Center))
+	icon  = s.Of(
+		s.Width(28), s.Height(28), s.Radius(14),
 		s.Background(s.Palette.Border),
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 	)
 )
+
+// iconButtonStyle is a 28px circular action button in a task row.
+func iconButtonStyle(danger bool) s.Attr {
+	hoverBg := s.Palette.SurfaceHover
+	hoverText := s.Palette.Text
+	if danger {
+		hoverBg = s.Palette.Danger
+		hoverText = s.Hex("#ffffff")
+	}
+	return s.Of(
+		s.Width(28), s.Height(28), s.Radius(14),
+		s.Background(s.Palette.Surface),
+		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(hoverBg), s.TextColor(hoverText)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	)
+}
+
+func taskAction(ic *ui.SVG, tip string, danger bool, fn func()) {
+	ui.Column().Style(iconButtonStyle(danger)).Tooltip(tip).OnClick(fn).Children(func() {
+		ui.Icon(ic).Style(s.Width(13), s.Height(13))
+	})
+}
 
 const (
 	mainWidth       = 400
@@ -114,21 +142,21 @@ func (a *app) view() {
 						ui.Text(detail).Style(muted, s.FontSize(10), s.SingleLine(true))
 					})
 				})
-				ui.Row().Style(s.Gap(4), s.NoShrink(true)).Children(func() {
+				ui.Row().Style(s.Gap(5), s.NoShrink(true)).Children(func() {
 					switch {
 					case runningStatus(t.Status):
-						ui.Button("暂停").Style(small).OnClick(func() { a.pauseTask(t.ID) })
-						ui.Button("✕").Style(iconSmall).OnClick(func() { a.deleteTask(t.ID) })
+						taskAction(pauseIcon, "暂停", false, func() { a.pauseTask(t.ID) })
+						taskAction(closeIcon, "删除并取消", true, func() { a.deleteTask(t.ID) })
 					case t.Status == "已暂停":
-						ui.Button("继续").Style(small).OnClick(func() { a.retryTask(t.ID) })
-						ui.Button("✕").Style(iconSmall).OnClick(func() { a.deleteTask(t.ID) })
+						taskAction(playIcon, "继续", false, func() { a.retryTask(t.ID) })
+						taskAction(closeIcon, "删除", true, func() { a.deleteTask(t.ID) })
 					case t.Status == "等待重试":
-						ui.Button("⟳").Style(iconSmall).OnClick(func() { a.retryTask(t.ID) })
-						ui.Button("✕").Style(iconSmall).OnClick(func() { a.deleteTask(t.ID) })
+						taskAction(retryIcon, "立即重试", false, func() { a.retryTask(t.ID) })
+						taskAction(closeIcon, "删除", true, func() { a.deleteTask(t.ID) })
 					case t.Status == "失败" || t.Status == "已取消" || t.Status == "已中断":
-						ui.Button("复制").Style(small).OnClick(func() { a.copyLink(t) })
-						ui.Button("⟳").Style(iconSmall).OnClick(func() { a.retryTask(t.ID) })
-						ui.Button("✕").Style(iconSmall).OnClick(func() { a.deleteTask(t.ID) })
+						taskAction(copyIcon, "复制链接", false, func() { a.copyLink(t) })
+						taskAction(retryIcon, "重试", false, func() { a.retryTask(t.ID) })
+						taskAction(closeIcon, "删除", true, func() { a.deleteTask(t.ID) })
 					}
 				})
 			})
