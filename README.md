@@ -2,9 +2,9 @@
 
 Repo: `git@github.com:BowieHe/VidTrawl.git`
 
-Local-first m3u8 downloader for macOS.
+Local-first m3u8 downloader for macOS, Windows and Linux.
 
-- **VidTrawl** — native menu bar app (MyGo / Go) that downloads and merges streams.
+- **VidTrawl** — native desktop app (MyGo / Go) that downloads and merges streams.
 - **VidTrawl Sender** — Tampermonkey userscript that detects `.m3u8` on the page and sends it to the app.
 
 The browser only does what it is good at (finding the stream); the app does the downloading, expanding and merging.
@@ -16,7 +16,7 @@ Page (userscript)
   │  detects .m3u8
   │  POST http://127.0.0.1:17890/download
   ▼
-VidTrawl.app
+VidTrawl
   ├─ local API: /health, /download, /status
   ├─ N_m3u8DL-RE (HLS/DASH/MSS, retries, track selection, mux)
   └─ ffmpeg -c copy (final MP4, also converts leftover TS tracks)
@@ -31,34 +31,41 @@ readable and concurrent downloads never collide.
 
 ## Window and controls
 
-- A compact 400px window with a hidden title bar: only the traffic lights remain.
-  Paste a link, press the blue download icon, and the download stacks below.
+- A compact 400px window with a hidden title bar. On macOS only the traffic
+  lights remain; Windows and Linux draw their window controls over the same
+  top row. Paste a link, press the blue download icon, and the download stacks
+  below.
 - Up to five rows are visible; more rows scroll inside the same window.
 - Two downloads run at once by default; the rest wait in the list. This avoids
   CDN rate limits (429) and range errors (416).
 - Each row shows a progress bar, speed, ETA, segments, size and actions:
-  - 暂停 / 继续 keeps partial segments and resumes them.
-  - 取消 stops the engine.
-  - 重试 reuses the same save name, so downloaded segments are skipped.
-  - 复制链接 appears on failed/canceled rows.
+  - 播放 / 暂停 keeps partial segments and resumes them.
+  - ✕ stops the engine, removes the task, its temp files and its partial output.
+  - ↻ reuses the same save name, so downloaded segments are skipped.
+  - 复制 copies the source URL on failed/canceled rows.
   - Transient failures auto-retry twice (15s, then 30s).
 - Failed rows show a short reason (CDN limit, 416, first-segment failure, slow
   speed, engine exit, missing video) instead of the raw engine log.
 - After a merge the app checks the output with ffprobe. An audio-only MP4 is
   marked 失败（视频轨缺失）, not 完成.
-- Settings open from the macOS application menu: **VidTrawl > 设置… (⌘,)**.
-  They contain the switches, download directory, concurrent limit and ffmpeg status.
+- Settings open from the app menu: **VidTrawl > 设置…** on macOS (⌘,), or the
+  same item in the window menu on Windows and Linux (Ctrl+,). They contain the
+  switches, download directory, concurrent limit and ffmpeg status.
 
 If the target `<title>_t<id>.mp4` already exists, the app shows its size and asks
 whether to overwrite it, save under a new name, or cancel.
 
 ## Persistence
 
-`~/Library/Application Support/VidTrawl/tasks.json` (0600, atomic) keeps failed
-and unfinished tasks across restarts; a task that was downloading shows
-`已中断` and can resume. Failed tasks keep Referer/Origin/UA/Cookie for retry;
-completed/canceled records drop those headers. The list restores only failed
-and unfinished tasks; completed records remain for a future download-history view.
+`tasks.json` (0600, atomic) keeps failed and unfinished tasks across restarts;
+a task that was downloading shows `已中断` and can resume. Failed tasks keep
+Referer/Origin/UA/Cookie for retry; completed/canceled records drop those
+headers. The list restores only failed and unfinished tasks; completed records
+remain for a future download-history view.
+
+The data folder is `~/Library/Application Support/VidTrawl` on macOS,
+`%AppData%\VidTrawl` on Windows and `$XDG_CONFIG_HOME/VidTrawl` (usually
+`~/.config/VidTrawl`) on Linux.
 
 ## Merge to MP4
 
@@ -85,10 +92,9 @@ on by default:
   maxrate cap derived from the source, and replaces the original atomically.
 - Turning it off keeps the engine's freeze-frame output and reports the gaps.
 
-The settings live in `~/Library/Application Support/VidTrawl/config.json`
-(`merge_to_mp4`, `repair_av_sync`, `allow_missing_segments`, `download_dir`,
-`max_concurrent`). Engine output is written to
-`~/Library/Application Support/VidTrawl/logs/`.
+The settings live in `config.json` in the data folder above (`merge_to_mp4`,
+`repair_av_sync`, `allow_missing_segments`, `download_dir`, `max_concurrent`).
+Engine output is written to its `logs/` folder.
 
 ## Repo layout
 
@@ -122,57 +128,80 @@ vidtrawl/
 - [x] Auto-retry, approximate size, static ffmpeg download, DASH detection
 - [x] Download a static ffmpeg from Settings when missing
 - [x] DASH `.mpd` detection in the userscript
-- [x] Universal macOS release DMG (Apple silicon + Intel) from GitHub Actions
+- [x] macOS, Windows and Linux builds with per-platform process handling
+- [x] Universal macOS DMG, Windows installer and Linux packages from GitHub Actions
 
 ## Development
 
 ```sh
-./scripts/fetch-engine.sh          # downloads N_m3u8DL-RE into app/bin (gitignored)
+./scripts/fetch-engine.sh          # engine for this machine into app/bin (gitignored)
 cd app
 go tool mygo dev                   # run with live reload
-go tool mygo build                 # package VidTrawl.app and .dmg
+go tool mygo build                 # package for this machine
 ```
 
-For a universal build that runs on both Apple silicon and Intel:
+`fetch-engine.sh` also takes an explicit target:
 
 ```sh
-./scripts/fetch-engine.sh universal      # combine both engine builds
+./scripts/fetch-engine.sh universal      # macOS arm64 + x64, combined with lipo
+./scripts/fetch-engine.sh win-x64
+./scripts/fetch-engine.sh linux-x64
+./scripts/fetch-engine.sh linux-arm64
+```
+
+Then build that target:
+
+```sh
 cd app
 go tool mygo build -platform darwin/universal
+go tool mygo build -platform windows/amd64
+go tool mygo build -platform linux/amd64
 ```
 
 N_m3u8DL-RE is bundled into the app from `app/bin` (`resources` in `mygo.json`).
-The default `./scripts/fetch-engine.sh` fetches the engine for this Mac;
-`universal` fetches both and combines them with `lipo`.
-ffmpeg is detected from `VIDTRAWL_FFMPEG`, the existing `m3u8-merge`
-`ffmpeg-static`, Homebrew, or `PATH`.
+Set `VIDTRAWL_ENGINE_MIRROR` to a GitHub mirror prefix when its release download
+is slow. ffmpeg is detected from `VIDTRAWL_FFMPEG`, the old `m3u8-merge`
+`ffmpeg-static` folder, Homebrew, or `PATH`; Settings can download ffmpeg and
+ffprobe for supported builds.
 
 ## Releases
 
-Publishing a GitHub release runs `.github/workflows/release.yml`. It fetches
-both N_m3u8DL-RE builds, runs the tests, and attaches:
+Publishing a GitHub release runs `.github/workflows/release.yml`. Three build
+jobs fetch the matching N_m3u8DL-RE build, run the tests, and package:
 
-- `VidTrawl-<version>.dmg` — one universal installer for Apple silicon and Intel
-- `vidtrawl-sender.user.js` — the matching userscript
-- `SHA256SUMS.txt`
+- macOS: `VidTrawl-<version>-macos-universal.dmg` — one installer for Apple
+  silicon and Intel
+- Windows: `VidTrawl-<version>-windows-x64-setup.exe`
+- Linux: `VidTrawl-<version>-linux-x64.tar.gz`, `.deb` and `.rpm`; the same
+  three for `linux-arm64`
+- `vidtrawl-sender.user.js` and `SHA256SUMS.txt`
 
 The workflow can also be started manually (Actions > Release > Run workflow);
-manual runs keep the files as workflow artifacts instead of attaching them to a
-release.
+manual runs keep everything as one `vidtrawl-release` workflow artifact instead
+of attaching it to a release.
 
-The DMG is ad-hoc signed, not notarized. On first launch, right-click
-`VidTrawl.app` and choose Open; or clear the quarantine flag:
+### Installing
 
-```sh
-xattr -dr com.apple.quarantine /Applications/VidTrawl.app
-```
+- **macOS**: open the DMG and drag VidTrawl to Applications. The build is
+  ad-hoc signed, not notarized, so on first launch right-click the app and
+  choose Open — or `xattr -dr com.apple.quarantine /Applications/VidTrawl.app`.
+- **Windows**: run the setup exe. SmartScreen may ask for **More info > Run
+  anyway** because the installer is not code-signed.
+- **Linux**: use the `.deb` (`sudo apt install ./VidTrawl-*.deb`), the `.rpm`
+  (`sudo dnf install ./VidTrawl-*.rpm`), or unpack the tarball and run its
+  `install.sh`, which installs into `~/.local`.
+
+The Windows and Linux packages are not code-signed. The app still needs
+`ffmpeg` and `ffprobe`; Settings downloads them when the platform has a static
+build, otherwise install them with the system package manager.
 
 ## Requirements
 
-- macOS
-- Go 1.27.3+ (MyGo)
-- [N_m3u8DL-RE](https://github.com/nilaoda/N_m3u8DL-RE) (download engine)
-- ffmpeg and ffprobe (mux, gap detection and repair); the app can download ffmpeg
+- macOS 13+ (Apple silicon or Intel), Windows 10/11 x64, or Linux x64
+- Go 1.27.3+ (MyGo), for building
+- [N_m3u8DL-RE](https://github.com/nilaoda/N_m3u8DL-RE) (bundled in releases)
+- ffmpeg and ffprobe (mux, gap detection and repair); Settings can download
+  both, or install them with Homebrew/apt/dnf/winget
 
 ## Local API
 

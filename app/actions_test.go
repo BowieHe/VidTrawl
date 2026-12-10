@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -120,6 +121,9 @@ func TestDeleteTaskRemovesFiles(t *testing.T) {
 }
 
 func TestConcurrencyQueue(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake engine is a shell script")
+	}
 	dir := t.TempDir()
 	script := filepath.Join(dir, "engine.sh")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
@@ -149,6 +153,9 @@ func TestConcurrencyQueue(t *testing.T) {
 }
 
 func TestPauseRetryCancel(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake engine is a shell script")
+	}
 	dir := t.TempDir()
 	script := filepath.Join(dir, "engine.sh")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {

@@ -7,10 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -21,6 +21,9 @@ func isExec(path string) bool {
 	if err != nil || info.IsDir() {
 		return false
 	}
+	if runtime.GOOS == "windows" {
+		return true // Windows does not use the Unix execute bits.
+	}
 	return info.Mode()&0111 != 0
 }
 
@@ -28,16 +31,17 @@ func findEngine() string {
 	if p := strings.TrimSpace(os.Getenv("VIDTRAWL_N_M3U8DL_RE")); p != "" && isExec(p) {
 		return p
 	}
+	name := binaryName("N_m3u8DL-RE")
 	var candidates []string
 	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "bin", "N_m3u8DL-RE"))
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "bin", name))
 	}
 	if cwd, err := os.Getwd(); err == nil {
-		candidates = append(candidates, filepath.Join(cwd, "bin", "N_m3u8DL-RE"))
+		candidates = append(candidates, filepath.Join(cwd, "bin", name))
 	}
 	if mygo.App.IsReady() {
 		if dir, err := mygo.App.Path(mygo.PathResources); err == nil {
-			candidates = append(candidates, filepath.Join(dir, "bin", "N_m3u8DL-RE"))
+			candidates = append(candidates, filepath.Join(dir, "bin", name))
 		}
 	}
 	for _, p := range candidates {
@@ -45,7 +49,7 @@ func findEngine() string {
 			return p
 		}
 	}
-	if p, err := exec.LookPath("N_m3u8DL-RE"); err == nil {
+	if p, err := exec.LookPath(binaryName("N_m3u8DL-RE")); err == nil {
 		return p
 	}
 	return ""
@@ -63,6 +67,7 @@ func findFFmpeg() string {
 		filepath.Join(home, "Library/Application Support/m3u8-merge/node_modules/ffmpeg-static/ffmpeg"),
 		"/opt/homebrew/bin/ffmpeg",
 		"/usr/local/bin/ffmpeg",
+		"/usr/bin/ffmpeg",
 	}
 	for _, p := range candidates {
 		if isExec(p) {
@@ -179,7 +184,7 @@ func (a *app) renameMuxOutput(t Task, saveName string) {
 	if _, err := os.Stat(src); err != nil {
 		return
 	}
-	_ = os.Rename(src, outputPathFor(saveName, a.overwriteTask(t.ID)))
+	_ = replaceFile(src, outputPathFor(saveName, a.overwriteTask(t.ID)))
 }
 
 func buildArgs(t Task, saveName, ffmpeg string, cfg Config) []string {
@@ -189,6 +194,7 @@ func buildArgs(t Task, saveName, ffmpeg string, cfg Config) []string {
 		"--tmp-dir", tmpDir(),
 		"--save-name", saveName,
 		"--auto-select",
+		"--no-log",
 		"--concurrent-download",
 		"--download-retry-count", "20",
 		"--use-system-proxy",
@@ -262,7 +268,7 @@ func muxMedia(ffmpeg string, inputs []string, out string, onStart func(*exec.Cmd
 	args = append(args, "-c", "copy", "-movflags", "+faststart", out)
 
 	cmd := exec.Command(ffmpeg, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	configureProcess(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
@@ -298,7 +304,7 @@ func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok,
 			// The engine already produced the final file; leave it alone.
 			return true, false, ""
 		}
-		if err := os.Rename(leftovers[0], outputPathFor(saveName, overwrite)); err != nil {
+		if err := replaceFile(leftovers[0], outputPathFor(saveName, overwrite)); err != nil {
 			return false, false, err.Error()
 		}
 		return true, true, ""
@@ -315,7 +321,7 @@ func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok,
 		stopped := a.stopped[t.ID] != ""
 		a.mu.Unlock()
 		if stopped {
-			_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+			killCommand(c)
 		}
 	}
 	target := outputPathFor(saveName, overwrite)
@@ -333,7 +339,7 @@ func (a *app) finalize(t Task, saveName, ffmpeg string, leftovers []string) (ok,
 		return false, false, msg
 	}
 	if overwrite {
-		if err := os.Rename(out, target); err != nil {
+		if err := replaceFile(out, target); err != nil {
 			_ = os.Remove(out)
 			return false, false, err.Error()
 		}
@@ -360,8 +366,11 @@ func (a *app) runTask(t Task, cfg Config) {
 	args := buildArgs(t, saveName, ffmpeg, cfg)
 
 	cmd := exec.Command(engine, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+":/opt/homebrew/bin:/usr/local/bin")
+	configureProcess(cmd)
+	cmd.Env = os.Environ()
+	if runtime.GOOS != "windows" {
+		cmd.Env = append(cmd.Env, "PATH="+os.Getenv("PATH")+":/opt/homebrew/bin:/usr/local/bin")
+	}
 	var stderr bytes.Buffer
 	progress := newProgressWriter(func(p progressUpdate) {
 		if a.currentRun(t.ID, gen) {
@@ -404,7 +413,7 @@ func (a *app) runTask(t Task, cfg Config) {
 	stopped := a.stopped[t.ID] != ""
 	a.mu.Unlock()
 	if stopped {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		killCommand(cmd)
 	}
 	err := cmd.Wait()
 	if !a.currentRun(t.ID, gen) {
@@ -513,8 +522,6 @@ func (a *app) killTasks() {
 	}
 	a.mu.Unlock()
 	for _, c := range cmds {
-		if c.Process != nil {
-			_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
-		}
+		killCommand(c)
 	}
 }

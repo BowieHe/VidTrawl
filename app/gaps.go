@@ -32,17 +32,21 @@ func findFFprobe() string {
 		return p
 	}
 	if ff := findFFmpeg(); ff != "" {
-		p := filepath.Join(filepath.Dir(ff), "ffprobe")
+		p := filepath.Join(filepath.Dir(ff), binaryName("ffprobe"))
 		if isExec(p) {
 			return p
 		}
 	}
-	for _, p := range []string{"/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe"} {
+	for _, p := range []string{
+		"/opt/homebrew/bin/" + binaryName("ffprobe"),
+		"/usr/local/bin/" + binaryName("ffprobe"),
+		"/usr/bin/" + binaryName("ffprobe"),
+	} {
 		if isExec(p) {
 			return p
 		}
 	}
-	if p, err := exec.LookPath("ffprobe"); err == nil {
+	if p, err := exec.LookPath(binaryName("ffprobe")); err == nil {
 		return p
 	}
 	return ""

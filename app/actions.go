@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -109,9 +108,7 @@ func (a *app) deleteTask(id string) {
 	a.mu.Unlock()
 	a.postTasks()
 	a.saveTasks()
-	if c != nil && c.Process != nil {
-		_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
-	}
+	killCommand(c)
 	if title != "" {
 		removeTaskArtifacts(title, id)
 	}
@@ -180,9 +177,7 @@ func (a *app) stopTask(id, status, reason string) {
 	a.mu.Unlock()
 	a.postTasks()
 	a.saveTasks()
-	if c != nil && c.Process != nil {
-		_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
-	}
+	killCommand(c)
 }
 
 // retryTask runs a paused, canceled or failed task again with the same

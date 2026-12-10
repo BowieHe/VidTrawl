@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -154,7 +153,7 @@ func repairVideo(ffmpeg, path string, info mediaInfo, onStart func(*exec.Cmd), o
 	args = append(args, "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", out)
 
 	cmd := exec.Command(ffmpeg, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	configureProcess(cmd)
 	progress := &ffmpegProgressWriter{total: info.TotalSeconds, onUpdate: onUpdate}
 	cmd.Stdout = progress
 	var stderr bytes.Buffer
@@ -322,7 +321,7 @@ func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Con
 		stopped := a.stopped[t.ID] != ""
 		a.mu.Unlock()
 		if stopped {
-			_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+			killCommand(c)
 		}
 	}
 	out, err := repairVideo(ffmpeg, final, info, onStart, func(frac float64, speed string) {
@@ -350,7 +349,7 @@ func (a *app) repairIfNeeded(t Task, saveName string, started time.Time, cfg Con
 		_ = os.Remove(out)
 		return notes
 	}
-	if err := os.Rename(out, final); err != nil {
+	if err := replaceFile(out, final); err != nil {
 		_ = os.Remove(out)
 		notes = append(notes, "补帧完成但替换失败："+err.Error())
 		return notes

@@ -45,6 +45,9 @@ func TestBuildArgsUsesSaveName(t *testing.T) {
 	if !strings.Contains(joined, "--mux-after-done format=mp4") {
 		t.Fatalf("missing mux option: %s", joined)
 	}
+	if !strings.Contains(joined, "--no-log") {
+		t.Fatalf("missing --no-log: %s", joined)
+	}
 	if !strings.Contains(joined, "--ffmpeg-binary-path /opt/homebrew/bin/ffmpeg") {
 		t.Fatalf("missing ffmpeg path: %s", joined)
 	}

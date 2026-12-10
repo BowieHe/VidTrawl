@@ -70,8 +70,7 @@ func dataDir() string {
 	if d := strings.TrimSpace(os.Getenv("VIDTRAWL_DATA_DIR")); d != "" {
 		return d
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Library/Application Support/VidTrawl")
+	return appDataDir()
 }
 
 func configPath() string {
@@ -117,5 +116,5 @@ func saveConfig(cfg Config) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(name, configPath())
+	return replaceFile(name, configPath())
 }

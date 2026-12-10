@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -254,9 +255,9 @@ func (a *app) settingsView() {
 			ui.StepSlider(a.maxConcurrent, 1, 5, 1).Style(s.Width(s.Fill))
 		})
 		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-			ui.Text("ffmpeg").Style(s.FontSize(12))
+			ui.Text("ffmpeg / ffprobe").Style(s.FontSize(12))
 			ui.Text(a.ffmpegStatus).Style(muted, s.FontSize(10), s.MaxLines(2))
-			ui.Button("下载 ffmpeg").Style(s.Height(24), s.FontSize(10)).OnClick(func() { a.downloadFFmpeg() })
+			ui.Button("下载 ffmpeg / ffprobe").Style(s.Height(24), s.FontSize(10)).OnClick(func() { a.downloadFFmpeg() })
 		})
 	})
 }
@@ -377,10 +378,22 @@ func statusColor(status string) s.Attr {
 }
 
 func main() {
+	// macOS delivers URL events to the running app; Windows and Linux start a
+	// new instance, which must hand its arguments to the first one.
+	if runtime.GOOS != "darwin" && !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	a := newApp()
 	var win *mygo.Window
 	var quitting bool
+	var trayAvailable bool
 
+	mygo.App.OnSecondInstance(func([]string, string) {
+		if win != nil {
+			win.Show()
+			win.Focus()
+		}
+	})
 	mygo.App.OnQuit(func() { a.saveTasks(); a.killTasks() })
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
 	mygo.App.RegisterURLScheme("vidtrawl")
@@ -403,6 +416,7 @@ func main() {
 			MinWidth:       380,
 			MinHeight:      mainMinHeight,
 			TitleBarStyle:  mygo.TitleBarHidden,
+			TitleBarHeight: 32,
 			StateKey:       "main-v4",
 			Content:        ui.View(a.view),
 		})
@@ -414,6 +428,10 @@ func main() {
 		a.resizeMain(len(a.list), false)
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if quitting {
+				return
+			}
+			if !trayAvailable {
+				mygo.App.Quit() // no tray: there would be no way back to the window
 				return
 			}
 			e.PreventDefault()
@@ -439,24 +457,39 @@ func main() {
 			a.settingsWin.Hide()
 		})
 
-		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-			{Label: "VidTrawl", Submenu: []*mygo.MenuItem{
-				{Role: mygo.RoleAbout},
-				mygo.Separator(),
-				{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) {
-					a.showSettings()
+		settings := &mygo.MenuItem{
+			Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) {
+				a.showSettings()
+			},
+		}
+		if runtime.GOOS == "darwin" {
+			mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+				{Label: "VidTrawl", Submenu: []*mygo.MenuItem{
+					{Role: mygo.RoleAbout},
+					mygo.Separator(),
+					settings,
+					mygo.Separator(),
+					{Role: mygo.RoleHide},
+					{Role: mygo.RoleHideOthers},
+					{Role: mygo.RoleUnhide},
+					mygo.Separator(),
+					{Role: mygo.RoleQuit},
 				}},
-				mygo.Separator(),
-				{Role: mygo.RoleHide},
-				{Role: mygo.RoleHideOthers},
-				{Role: mygo.RoleUnhide},
-				mygo.Separator(),
-				{Role: mygo.RoleQuit},
-			}},
-			{Role: mygo.RoleEditMenu},
-			{Role: mygo.RoleWindow},
-			{Role: mygo.RoleHelp},
-		}))
+				{Role: mygo.RoleEditMenu},
+				{Role: mygo.RoleWindow},
+				{Role: mygo.RoleHelp},
+			}))
+		} else {
+			mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+				{Label: "VidTrawl", Submenu: []*mygo.MenuItem{
+					settings,
+					mygo.Separator(),
+					{Role: mygo.RoleQuit},
+				}},
+				{Role: mygo.RoleEditMenu},
+				{Role: mygo.RoleWindowMenu},
+			}))
+		}
 
 		menu := mygo.NewMenu([]*mygo.MenuItem{
 			{
@@ -476,6 +509,7 @@ func main() {
 			Menu:    menu,
 		})
 		if err == nil {
+			trayAvailable = true
 			tray.OnClick(func() {
 				win.Show()
 				win.Focus()

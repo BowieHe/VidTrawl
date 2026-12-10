@@ -163,7 +163,7 @@ func (a *app) saveTasks() {
 	if err := f.Close(); err != nil {
 		return
 	}
-	_ = os.Rename(name, tasksPath())
+	_ = replaceFile(name, tasksPath())
 }
 
 func (a *app) setOutputInfo(id, path string) {

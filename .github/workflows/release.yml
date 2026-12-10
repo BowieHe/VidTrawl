@@ -17,12 +17,13 @@ concurrency:
   group: release-${{ github.event.release.tag_name || inputs.version }}
   cancel-in-progress: false
 
+env:
+  VERSION: ${{ github.event.release.tag_name || inputs.version }}
+
 jobs:
   macos:
     name: macOS universal
     runs-on: macos-latest
-    env:
-      VERSION: ${{ github.event.release.tag_name || inputs.version }}
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -46,19 +47,156 @@ jobs:
           cd app
           go tool mygo build -platform darwin/universal -version "${VERSION#v}"
 
-      - name: Collect release assets
+      - name: Collect
         run: |
           version="${VERSION#v}"
           mkdir -p release
-          cp app/build/darwin-universal/*.dmg "release/VidTrawl-${version}.dmg"
-          cp userscript/vidtrawl-sender.user.js release/
-          (cd release && shasum -a 256 *.dmg *.user.js > SHA256SUMS.txt)
-          ls -lh release
+          cp app/build/darwin-universal/*.dmg "release/VidTrawl-${version}-macos-universal.dmg"
 
-      - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: vidtrawl-macos-universal
+          name: vidtrawl-macos
+          path: release/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - name: Fetch N_m3u8DL-RE
+        run: bash scripts/fetch-engine.sh win-x64
+
+      - name: Test
+        run: cd app && CGO_ENABLED=0 go test ./...
+
+      - name: Build app and installer
+        run: |
+          cd app
+          go tool mygo build -platform windows/amd64 -version "${VERSION#v}"
+
+      - name: Collect
+        run: |
+          version="${VERSION#v}"
+          mkdir -p release
+          cp app/build/windows-amd64/vidtrawl-setup-*.exe "release/VidTrawl-${version}-windows-x64-setup.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vidtrawl-windows
+          path: release/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - name: Fetch N_m3u8DL-RE
+        run: ./scripts/fetch-engine.sh linux-x64
+
+      - name: Test
+        run: cd app && CGO_ENABLED=0 go test ./...
+
+      - name: Build app and packages
+        run: |
+          cd app
+          go tool mygo build -platform linux/amd64 -version "${VERSION#v}"
+
+      - name: Collect
+        run: |
+          version="${VERSION#v}"
+          mkdir -p release
+          cp app/build/linux-amd64/*.deb "release/VidTrawl-${version}-linux-x64.deb"
+          cp app/build/linux-amd64/*.rpm "release/VidTrawl-${version}-linux-x64.rpm"
+          cp app/build/linux-amd64/*linux-amd64.tar.gz "release/VidTrawl-${version}-linux-x64.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vidtrawl-linux
+          path: release/*
+          if-no-files-found: error
+
+  linux-arm64:
+    name: Linux arm64
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - name: Fetch N_m3u8DL-RE
+        run: ./scripts/fetch-engine.sh linux-arm64
+
+      # The arm64 engine cannot run on this x64 runner, so build without tests.
+      - name: Build app and packages
+        run: |
+          cd app
+          go tool mygo build -platform linux/arm64 -version "${VERSION#v}"
+
+      - name: Collect
+        run: |
+          version="${VERSION#v}"
+          mkdir -p release
+          cp app/build/linux-arm64/*.deb "release/VidTrawl-${version}-linux-arm64.deb"
+          cp app/build/linux-arm64/*.rpm "release/VidTrawl-${version}-linux-arm64.rpm"
+          cp app/build/linux-arm64/*linux-arm64.tar.gz "release/VidTrawl-${version}-linux-arm64.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vidtrawl-linux-arm64
+          path: release/*
+          if-no-files-found: error
+
+  bundle:
+    name: Bundle release assets
+    needs: [macos, windows, linux, linux-arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Download builds
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Add userscript and checksums
+        run: |
+          cp userscript/vidtrawl-sender.user.js release/
+          cd release
+          find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 |
+            sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vidtrawl-release
           path: release/*
           if-no-files-found: error
 

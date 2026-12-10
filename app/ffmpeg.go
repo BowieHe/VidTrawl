@@ -62,24 +62,46 @@ func ffmpegStatusText() string {
 }
 
 func ffmpegInstallPath() string {
-	return filepath.Join(dataDir(), "bin", "ffmpeg")
+	return filepath.Join(dataDir(), "bin", binaryName("ffmpeg"))
+}
+
+func ffprobeInstallPath() string {
+	return filepath.Join(dataDir(), "bin", binaryName("ffprobe"))
+}
+
+const ffmpegStaticBase = "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1"
+
+// staticAsset maps this build to the ffmpeg-static asset name, e.g. linux-x64.
+func staticAsset(prefix string) (string, error) {
+	switch runtime.GOOS + "/" + runtime.GOARCH {
+	case "darwin/arm64":
+		return prefix + "-darwin-arm64.gz", nil
+	case "darwin/amd64":
+		return prefix + "-darwin-x64.gz", nil
+	case "linux/arm64":
+		return prefix + "-linux-arm64.gz", nil
+	case "linux/amd64":
+		return prefix + "-linux-x64.gz", nil
+	case "windows/amd64":
+		return prefix + "-win32-x64.gz", nil
+	}
+	return "", fmt.Errorf("no automatic %s build for %s/%s", prefix, runtime.GOOS, runtime.GOARCH)
 }
 
 func ffmpegDownloadURL() (string, error) {
-	const base = "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1"
-	switch runtime.GOOS + "/" + runtime.GOARCH {
-	case "darwin/arm64":
-		return base + "/ffmpeg-darwin-arm64.gz", nil
-	case "darwin/amd64":
-		return base + "/ffmpeg-darwin-x64.gz", nil
-	case "linux/arm64", "linux/amd64":
-		arch := runtime.GOARCH
-		if arch == "amd64" {
-			arch = "x64"
-		}
-		return base + "/ffmpeg-linux-" + arch + ".gz", nil
+	name, err := staticAsset("ffmpeg")
+	if err != nil {
+		return "", err
 	}
-	return "", fmt.Errorf("no automatic ffmpeg build for %s/%s", runtime.GOOS, runtime.GOARCH)
+	return ffmpegStaticBase + "/" + name, nil
+}
+
+func ffprobeDownloadURL() (string, error) {
+	name, err := staticAsset("ffprobe")
+	if err != nil {
+		return "", err
+	}
+	return ffmpegStaticBase + "/" + name, nil
 }
 
 // systemProxyURL reads the macOS system proxy, or the environment's.
@@ -144,7 +166,7 @@ func downloadGzipTo(client *http.Client, src, dest string, progress func(done, t
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(dest), "ffmpeg-*.tmp")
+	f, err := os.CreateTemp(filepath.Dir(dest), "media-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -177,7 +199,7 @@ func downloadGzipTo(client *http.Client, src, dest string, progress func(done, t
 		return err
 	}
 	_ = os.Chmod(name, 0o755)
-	return os.Rename(name, dest)
+	return replaceFile(name, dest)
 }
 
 func installFFmpeg(progress func(done, total int64)) (string, error) {
@@ -193,6 +215,13 @@ func installFFmpeg(progress func(done, total int64)) (string, error) {
 	if err != nil {
 		_ = os.Remove(dest)
 		return "", fmt.Errorf("downloaded ffmpeg does not run: %v %s", err, strings.TrimSpace(string(out)))
+	}
+	// Gap detection and audio-only checks need ffprobe as well; fetch it when
+	// this Mac or PC has neither next to ffmpeg nor on PATH.
+	if findFFprobe() == "" {
+		if probeSrc, err := ffprobeDownloadURL(); err == nil {
+			_ = downloadGzipTo(ffmpegHTTPClient(), probeSrc, ffprobeInstallPath(), nil)
+		}
 	}
 	return dest, nil
 }
